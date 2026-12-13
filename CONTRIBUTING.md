@@ -8,6 +8,8 @@
 - C/C++ 采用 `PascalCase` 类型、`snake_case` 函数和变量、`UPPER_CASE` 常量，使用仓库的 `.clang-format`。注释说明单位、失效条件和选择原因。Python 的文件读写与可单测的纯函数分开。
 - 变更日志格式时同步更新 C++ 布局、Python 解码、合成往返样本和兼容性说明。保留故障码、心跳和调试符号。
 
+`.gitignore` 默认忽略未列出的路径。新增模块、工具或文档时，先用 `git check-ignore -v -- 路径` 查看匹配规则，再按需放行父目录和源文件。个人调试代码可命名为 `*.local.cpp` 或 `*_local.py`，实验输出放在 `data/` 或 `captures/`。
+
 ## 提交之前
 
 1. 按 README 构建并运行 CTest。`signals` 检查电气映射与采样，`navigation` 检查迁移，`journal` 注入存储错误，`display` 验证显示边界，`recording` 运行虚拟记录器，`lab` 验证跨语言数据与工具。修改公开接口还需运行独立示例。

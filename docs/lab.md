@@ -81,3 +81,16 @@ python -m trail_lab render --track mixed --camera chase --output data/demo.mp4
 ```
 
 OBJ 使用参数生成几何体，不需要原始模型。输出 MP4 时会保留同名 `.frames` 目录便于检查。仿真和绘图使用毫米坐标，渲染用于观察轨迹，不能替代装配尺寸图。
+
+## 实验文件清单与校验
+
+从仓库根目录运行。假设待核对的实验文件位于 `data/samples/`，校验清单位于 `data/checks.txt`。
+
+```sh
+python tools/catalog.py list data/samples > data/inventory.jsonl
+python tools/catalog.py verify data/samples data/checks.txt
+```
+
+`list` 逐行输出 JSON，记录相对路径、类型、文件大小和 SHA-256。输出文件应在扫描目录之外。可重复使用 `--exclude` 排除指定子目录。
+
+`verify` 读取单独准备的 UTF-8 校验清单，每行依次为 SHA-256、两个空格和相对路径。空清单、重复条目、路径越界、文件缺失或散列不符都会使校验失败。两种清单均留在本地。
