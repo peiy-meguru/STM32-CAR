@@ -12,11 +12,16 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
 }
 $kind = if ($HostTests) { 'host' } else { 'arm' }
 if (!$Out) { $Out = Join-Path $PSScriptRoot "build/$kind" }
+$cache = Join-Path $Out 'CMakeCache.txt'
+if (Test-Path -LiteralPath $cache) {
+    $armCache = Select-String -LiteralPath $cache -Pattern '^CMAKE_TOOLCHAIN_FILE:.*[/\\]arm\.cmake$' -Quiet
+    if ($armCache -eq [bool]$HostTests) { throw "Use a separate -Out directory for $kind" }
+}
 $options = @('-S', $PSScriptRoot, '-B', $Out, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release')
 if (!$HostTests) {
     if (!$Sdk) { throw 'Set TRAIL_SDK or pass -Sdk. See docs/hardware.md.' }
     $options += "-DTRAIL_SDK:PATH=$((Resolve-Path -LiteralPath $Sdk).Path)"
-    if (!(Test-Path (Join-Path $Out 'CMakeCache.txt'))) { $options += "-DCMAKE_TOOLCHAIN_FILE:FILEPATH=$PSScriptRoot/cmake/arm.cmake" }
+    if (!(Test-Path -LiteralPath $cache)) { $options += "-DCMAKE_TOOLCHAIN_FILE:FILEPATH=$PSScriptRoot/cmake/arm.cmake" }
     if ($Toolchain) { $env:TRAIL_ARM_BIN = (Resolve-Path -LiteralPath $Toolchain).Path }
 }
 Invoke-Checked cmake $options

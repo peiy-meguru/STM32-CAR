@@ -31,12 +31,13 @@ constexpr bool records(Mode m) {
 }
 struct Tuning {
     int kp = 560, ki = 20, kd = 12; // Q10, time base seconds
-    int peak = 500, trim = 0;
+    int peak = 500, trim = 0;       // Wheel ceiling [300,1000] and differential bias [-250,250].
     bool search_white = false, sharp = false, adapt = false, swap = false;
     // Independent wheel calibration, applied before the optional physical channel swap.
     int left_scale = 1000, right_scale = 1000;
     bool valid() const;
 };
+// Position and error are normalized to 1000 at the outer probes; time base is seconds.
 struct Feedback {
     int position = 0, error = 0, integral = 0, derivative = 0, steering = 0, trim = 0;
     unsigned lost_ms = 0, uncertain_ms = 0;
@@ -49,6 +50,7 @@ class Tracker {
     int estimate(Line line, const Tuning &cfg);
 
   public:
+    // Call once per 10 ms. Invalid samples reset derivative, integral and startup ramp.
     Drive steer(Line line, const Tuning &cfg);
     const Feedback &feedback() const { return state_; }
 };
@@ -84,11 +86,13 @@ enum class Fault : uint16_t {
 };
 struct Course {
     int left_ratio = 400, side = 1; // right detour positive
+    int emergency_mm = 80;          // Stop during a detour instead of nesting a second one.
     int near_mm = 250, approach_mm = 450, clear_mm = 280, confirmations = 1;
     int clearance_mm = 140, speed_mm_s = 400, turn_deg_s = 80;
     int turn_ms = 400, offset_ms = 750, pass_ms = 600, seek_ms = 1800;
     bool valid() const;
 };
+// pressed is a debounced edge, not the switch level. Do not replay a missed tick.
 struct Input {
     Line line{};
     Range range{};
@@ -97,7 +101,7 @@ struct Input {
 struct Motion {
     Phase phase = Phase::Idle;
     Fault fault = Fault::None;
-    Drive request{}, applied{};
+    Drive request{}, applied{}; // Only applied includes range limits and channel calibration.
     unsigned cruise_ms = 0;
     int limit = 0;
     bool active() const { return phase != Phase::Idle && phase != Phase::Fault; }

@@ -52,6 +52,19 @@ def decode(data, source="flash"):
     return rows
 
 
+def cell(key, value):
+    """Earlier CSV exporters used unprefixed hexadecimal tags and text booleans."""
+    token = value.strip().lower()
+    if token in ("true", "false"):
+        return int(token == "true")
+    if key == "format_tag" and token in ("a4", "a5", "step"):
+        return MOTION if token == "a5" else STEP
+    try:
+        return int(token, 16 if token.startswith("0x") else 10)
+    except ValueError:
+        return value
+
+
 def load(path, source="flash"):
     path = Path(path)
     if path.suffix.lower() != ".csv":
@@ -59,13 +72,15 @@ def load(path, source="flash"):
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = []
         for raw in csv.DictReader(stream):
-            row = {}
-            for key, value in raw.items():
-                if value:
-                    try:
-                        row[key.lower()] = int(value, 16 if value.lower().startswith("0x") else 10)
-                    except ValueError:
-                        row[key.lower()] = value
+            if None in raw:
+                raise ValueError("CSV row is wider than its header")
+            row = {k.lower(): cell(k.lower(), v) for k, v in raw.items() if v}
+            if row.get("format_tag") == STEP:
+                for key, alias in (("step_id", "control_cycle"), ("run_start", "uncertain_duration_ms"),
+                                   ("step_ms", "lost_duration_ms"), ("step_phase", "obstacle_state")):
+                    if key not in row and alias in row:
+                        row[key] = row[alias]
+                row["obstacle_state"] = 0
             rows.append(row)
         return rows
 
@@ -74,6 +89,6 @@ def save(path, rows):
     if not rows:
         raise ValueError("no matching records")
     with Path(path).open("x", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(stream, fieldnames=list(dict.fromkeys(k for row in rows for k in row)))
         writer.writeheader()
         writer.writerows(rows)

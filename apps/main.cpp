@@ -1,4 +1,6 @@
 #include "recording.hpp"
+#include "settings.hpp"
+using namespace trail::settings;
 using namespace trail;
 namespace trail {
 Mailbox trail_export{};
@@ -6,9 +8,6 @@ Ring trail_ring{};
 } // namespace trail
 namespace {
 constexpr Mode MODE = Mode::TRAIL_MODE;
-constexpr unsigned ROTATION = 0;
-constexpr Tuning SETTINGS{};
-constexpr Course COURSE{};
 [[noreturn]] void failed(unsigned code) {
     diagnostics.status = code;
     for (;;)
@@ -47,6 +46,7 @@ int main() {
         failed(1);
     Flash<records(MODE)> chip;
     Journal log(chip);
+    // Export must work even with the panel disconnected.
     if constexpr (MODE == Mode::Export)
         serve(log);
     if (!panel_start(ROTATION))
@@ -77,6 +77,8 @@ int main() {
         unsigned dt = now - last;
         if (dt < 10)
             continue;
+        // Preserve the phase of the control clock. Do not replay a late input
+        // several times: it could advance a timed manoeuvre without feedback.
         view.input.on_time = dt < 20;
         if (dt >= 20 && view.motion.active())
             ++diagnostics.deadlines;
@@ -84,7 +86,7 @@ int main() {
         last += 10 * (dt / 10);
         ++diagnostics.heartbeat;
         if constexpr (REFLECT)
-            view.input.line = reflect.sample(sensors());
+            view.input.line = reflect.sample(sensors(), true, BLACK_HIGH, VOTE);
         view.input.pressed = button.press(now, key_down());
         if constexpr (records(MODE))
             recorder.gate(view, button.down(), now);
@@ -92,6 +94,7 @@ int main() {
             auto previous = view.motion.phase;
             view.motion = mission.tick(view.input);
             view.feedback = mission.feedback();
+            // Commit wheel state before sampling pins for the same log row.
             auto output = encode(view.motion.applied);
             wheels(output.pins, output.en1, output.en2);
             diagnostics.phase = unsigned(view.motion.phase);

@@ -23,11 +23,13 @@ static_assert(sizeof(Record) == 76 && offsetof(Record, tag) == 20 && offsetof(Re
 Record snapshot(const Motion &motion, const Input &input, const Feedback &feedback, uint32_t seq,
                 uint32_t tick, uint8_t session);
 constexpr unsigned RING_SIZE = 512;
+// Zero-initialize once. Single writer; halt it before taking a debugger snapshot.
 struct Ring {
     Record rows[RING_SIZE];
     volatile uint32_t written, overwritten;
     void publish(Record data);
 };
+// Borrowed device. Each operation completes synchronously or returns false.
 struct Nor {
     virtual bool read(uint32_t at, void *dst, unsigned size) = 0;
     virtual bool program(uint32_t at, const void *src, unsigned size) = 0;
@@ -46,8 +48,10 @@ class Journal {
                               CAPACITY = (REGION - HEADER) / sizeof(Frame);
     static constexpr uint32_t SEAL = 0xa55aa55a;
     explicit Journal(Nor &chip) : chip_(chip) {}
+    // A read-only open never allocates or erases. Writable open only claims erased space.
     bool open(bool writable);
     unsigned free_slots() const { return writable_ ? CAPACITY - used_ : 0; }
+    // Bytes after the header, including any holes left by an interrupted program.
     unsigned span() const { return used_ * sizeof(Frame); }
     unsigned count() const { return count_; }
     unsigned base() const { return start_; }

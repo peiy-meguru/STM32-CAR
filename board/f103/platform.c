@@ -58,6 +58,8 @@ bool board_start(bool drive, bool reflect, bool echo, bool remote) {
     __HAL_RCC_GPIOE_CLK_ENABLE();
     __HAL_RCC_GPIOG_CLK_ENABLE();
     __HAL_RCC_AFIO_CLK_ENABLE();
+    // Preload IN4/EN1/EN2 and IN1..3 low before enabling output, even for
+    // display-only or export images. A failed clock must leave motors off.
     GPIOD->BRR = 0x3800;
     GPIOA->BRR = 0xe0;
     pins(GPIOD, 0x3800, GPIO_MODE_OUTPUT_PP, GPIO_NOPULL);
@@ -69,6 +71,7 @@ bool board_start(bool drive, bool reflect, bool echo, bool remote) {
     if (reflect)
         pins(GPIOE, 0x47, GPIO_MODE_INPUT, GPIO_NOPULL);
     __HAL_RCC_TIM5_CLK_ENABLE();
+    // APB1 is divided by two, so both timer clocks equal the system clock.
     timer(TIM5, SystemCoreClock / 1000000, 65536, TIM5_IRQn, 0);
     if (drive) {
         __HAL_RCC_TIM2_CLK_ENABLE();
@@ -95,6 +98,7 @@ uint32_t micros(void) {
     uint32_t mask = __get_PRIMASK();
     __disable_irq();
     uint32_t hi = high_us, lo = TIM5->CNT;
+    // Overflow can precede its ISR. Re-read the low word on the new epoch.
     if (TIM5->SR & TIM_SR_UIF) {
         hi += 65536;
         lo = TIM5->CNT;
@@ -110,7 +114,9 @@ uint8_t sensors(void) {
     return (bits & 7) | ((bits >> 3) & 8);
 }
 void wheels(uint8_t bits, uint16_t en1, uint16_t en2) {
+    uint32_t mask = __get_PRIMASK();
     __disable_irq();
+    // Blank both enables while direction spans two non-atomic port writes.
     if (bits != direction) {
         GPIOD->BRR = 0x3000;
         GPIOA->BSRR = ((bits & 7) << 5) | (((~bits) & 7) << 21);
@@ -122,7 +128,7 @@ void wheels(uint8_t bits, uint16_t en1, uint16_t en2) {
     refreshed = millis();
     if (!duty1 && !duty2)
         GPIOD->BRR = 0x3000;
-    __enable_irq();
+    __set_PRIMASK(mask);
 }
 void TIM2_IRQHandler(void) {
     TIM2->SR = 0;
@@ -134,9 +140,10 @@ void TIM2_IRQHandler(void) {
     GPIOD->BSRR = (pwm < duty1 ? 1 << 12 : 1 << 28) | (pwm < duty2 ? 1 << 13 : 1 << 29);
 }
 Levels levels(void) {
+    uint32_t mask = __get_PRIMASK();
     __disable_irq();
     Levels l = {(GPIOA->IDR >> 5) & 7, (GPIOD->IDR >> 11) & 7, pwm};
-    __enable_irq();
+    __set_PRIMASK(mask);
     return l;
 }
 void EXTI9_5_IRQHandler(void) {
@@ -172,13 +179,14 @@ void EXTI15_10_IRQHandler(void) {
 bool ping(uint32_t *result) {
     static uint32_t sent = 0;
     uint32_t now = micros();
+    uint32_t mask = __get_PRIMASK();
     __disable_irq();
     bool ready = complete || (listening && now - sent >= 30000);
     if (ready) {
         *result = complete ? width : 0;
         complete = listening = false;
     }
-    __enable_irq();
+    __set_PRIMASK(mask);
     if (now - sent >= 100000) {
         sent = now;
         rising = false;

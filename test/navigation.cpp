@@ -77,7 +77,40 @@ int main() {
         }
         in.range = {1, 200, 200, true};
     }
+    // A new obstacle during the open-loop segment must cancel translation.
+    for (auto mode : {Mode::Avoid, Mode::Straight}) {
+        Mission m(mode);
+        Input sample{{15, 15, true}, {1, 200, 200, true}, true};
+        Motion state = m.tick(sample);
+        sample.pressed = false;
+        for (int i = 0; i < 800 && state.phase != Phase::Offset; ++i) {
+            sample.range = {sample.range.serial + 1, 500, 500, true};
+            state = m.tick(sample);
+        }
+        CHECK(state.phase == Phase::Offset);
+        auto blocked = m;
+        auto near = sample;
+        near.range = {near.range.serial + 1, 45, 500, true};
+        auto stop = blocked.tick(near);
+        CHECK(stop.applied.brake && stop.fault == Fault::Blocked);
+        auto waiting = mode == Mode::Straight ? Phase::Verify : Phase::Seek;
+        for (int i = 0; i < 800 && state.phase != waiting; ++i) {
+            ++sample.range.serial;
+            state = m.tick(sample);
+        }
+        CHECK(state.phase == waiting);
+        for (int i = 0; i < 200 && state.fault == Fault::None; ++i) {
+            sample.range = {sample.range.serial + 1, 200, 200, true};
+            state = m.tick(sample);
+            if (waiting == Phase::Verify)
+                CHECK(state.applied.brake);
+        }
+        CHECK(state.fault == (mode == Mode::Straight ? Fault::Blocked : Fault::Lost));
+    }
     in.pressed = true;
+    in.on_time = false;
+    CHECK(Mission(Mode::Ramp).tick(in).fault == Fault::Deadline);
+    in.on_time = true;
     in.storage_ok = false;
     CHECK(Mission(Mode::Record).tick(in).fault == Fault::Storage);
     in.range.fresh = false;

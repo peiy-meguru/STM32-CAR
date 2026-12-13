@@ -38,6 +38,28 @@ class Interchange(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 codec.save(path, step)
 
+    def test_step_direction_uses_physical_mask(self):
+        rows = [dict(r, position_milli=900, black_mask=1) for r in self.rows[:25]]
+        self.assertEqual(len(list(analysis.windows(rows, "left"))), 1)
+        self.assertEqual(analysis.metrics(rows)["incomplete_steps"], 0)
+        self.assertEqual(analysis.metrics(rows[:-1])["incomplete_steps"], 1)
+        self.assertEqual(codec.cell("format_tag", "A5"), codec.MOTION)
+
+    def test_review_needs_complete_runs_and_driver_agreement(self):
+        base = dict(self.rows[25], flags=17, applied_left=450, applied_right=500,
+                    gpioa_levels=1, gpiod_levels=7, left_en_pwm=450, right_en_pwm=500)
+        rows = []
+        for session in (254, 255, 0):
+            for i in range(101):
+                rows.append(dict(base, session_id=session, sequence=i+1,
+                                 timestamp_tick_10ms=i, sensor_timestamp_tick_10ms=i))
+            rows[-1].update(applied_left=0, applied_right=0, gpioa_levels=0,
+                            gpiod_levels=0, left_en_pwm=0, right_en_pwm=0, obstacle_state=0)
+        self.assertTrue(analysis.report(rows)["ready_for_manual_review"])
+        self.assertFalse(analysis.report(rows[:-1])["ready_for_manual_review"])
+        rows[7]["gpioa_levels"] = 2
+        self.assertFalse(analysis.report(rows)["ready_for_manual_review"])
+
     def test_torn_slots(self):
         ram = self.data[80:156] + bytes(76) + self.data[:76]
         self.assertEqual([r["sequence"] for r in codec.decode(ram, "ram")], [1, 2])
@@ -57,7 +79,7 @@ class Interchange(unittest.TestCase):
 
     def test_identify(self):
         rows = [dict(self.rows[0], flags=17, error_milli=i*8, integral_milli=i*i*16,
-                     derivative_milli_per_s=(-1)**i*1024, applied_left=500,
+                     derivative_milli_per_s=(-1)**i*1024, applied_left=500, left_en_pwm=500,
                      correction_milli=4*i+i*i+(-1)**i*10+2) for i in range(12)]
         self.assertEqual([round(g) for g in analysis.fit(rows)["q10"]], [512, 64, 10])
         with self.assertRaises(ValueError):

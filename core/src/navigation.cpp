@@ -9,12 +9,13 @@ const char *name(Phase p) {
     return NAMES[static_cast<unsigned>(p)];
 }
 bool Course::valid() const {
-    return left_ratio > 0 && left_ratio <= 1000 && (side == 1 || side == -1) && near_mm >= 40 &&
-           near_mm < clear_mm && clear_mm < approach_mm && approach_mm <= 4000 &&
-           confirmations >= 1 && confirmations <= 10 && clearance_mm > 0 && clearance_mm < 1000 &&
-           speed_mm_s >= 50 && speed_mm_s <= 3000 && turn_deg_s >= 20 && turn_deg_s <= 500 &&
-           turn_ms >= 10 && turn_ms <= 1000 && offset_ms >= 10 && offset_ms <= 5000 &&
-           pass_ms >= 10 && pass_ms <= 5000 && seek_ms >= 10 && seek_ms <= 5000;
+    return left_ratio > 0 && left_ratio <= 1000 && (side == 1 || side == -1) &&
+           emergency_mm >= 20 && emergency_mm < near_mm && near_mm >= 40 && near_mm < clear_mm &&
+           clear_mm < approach_mm && approach_mm <= 4000 && confirmations >= 1 &&
+           confirmations <= 10 && clearance_mm > 0 && clearance_mm < 1000 && speed_mm_s >= 50 &&
+           speed_mm_s <= 3000 && turn_deg_s >= 20 && turn_deg_s <= 500 && turn_ms >= 10 &&
+           turn_ms <= 1000 && offset_ms >= 10 && offset_ms <= 5000 && pass_ms >= 10 &&
+           pass_ms <= 5000 && seek_ms >= 10 && seek_ms <= 5000;
 }
 void Mission::enter(Phase phase) {
     elapsed_ = 0;
@@ -55,8 +56,17 @@ void Mission::detour(const Input &in) {
     const auto &c = course_;
     bool timed = mode_ == Mode::Straight;
     int mm = in.range.nearest();
-    if (new_echo_)
+    // A pivot changes the sensor's field of view. Never carry a clearance
+    // decision across that boundary, or drive into a new close obstruction.
+    if (new_echo_) {
         clear_ = mm >= c.clear_mm;
+        bool translating = motion_.phase == Phase::Offset || motion_.phase == Phase::Pass ||
+                           motion_.phase == Phase::Seek;
+        if (translating && mm <= c.emergency_mm) {
+            stop(Fault::Blocked);
+            return;
+        }
+    }
     switch (motion_.phase) {
     case Phase::Stop:
         if (elapsed_ >= 150)
@@ -130,7 +140,7 @@ void Mission::detour(const Input &in) {
             enter(Phase::Seek);
         break;
     case Phase::Seek:
-        if (timed ? elapsed_ >= 120 : (in.line.black & 6) != 0)
+        if (timed ? elapsed_ >= 120 : in.line.centered())
             enter(Phase::Align);
         else if (elapsed_ >= c.seek_ms)
             stop(Fault::Lost);
@@ -217,6 +227,7 @@ Drive Mission::command(const Input &in) {
             return forward(1000);
         return tracker_.steer(in.line, tune_);
     case Phase::Stop:
+    case Phase::Verify:
     case Phase::Brake:
         return Drive::hold();
     case Phase::Reverse:
@@ -236,7 +247,6 @@ Drive Mission::command(const Input &in) {
         return forward(600);
     case Phase::Offset:
     case Phase::Pass:
-    case Phase::Verify:
         return forward(800);
     default:
         return {};

@@ -24,6 +24,7 @@ class Button {
     bool down() const { return stable_; }
 };
 
+// Bits 0..3 run left to right. A valid white reading is distinct from a failed read.
 struct Line {
     uint8_t raw = 0, black = 0;
     bool valid = false;
@@ -34,9 +35,11 @@ class Reflectance {
     uint8_t prior_ = 0, older_ = 0, samples_ = 0;
 
   public:
+    // A set polarity bit means high = black. With voting, wait for three good samples.
     Line sample(uint8_t bits, bool ok = true, uint8_t high_mask = 15, bool filter = true);
 };
 
+// Millimetres. Advance serial once per accepted echo, never once per control tick.
 struct Range {
     uint32_t serial = 0;
     int raw = 0, median = 0;
@@ -69,6 +72,7 @@ class Nec {
 
   public:
     unsigned errors = 0;
+    // Pass the post-transition level and a wrapping microsecond counter.
     bool edge(uint32_t now_us, bool high, Key &key);
     bool poll(uint32_t now_us, Key &key);
 };

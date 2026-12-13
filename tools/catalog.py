@@ -10,15 +10,25 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def inventory(root):
-    for item in sorted(root.rglob("*")):
-        rel = item.relative_to(root)
-        if ".git" in rel.parts or item.is_symlink() or not item.resolve().is_relative_to(root):
-            continue
-        row = {"path": rel.as_posix(), "type": "directory" if item.is_dir() else "file"}
-        if item.is_file():
-            row.update(bytes=item.stat().st_size, sha256=digest(item))
-        yield row
+def inventory(root, exclude=()):
+    """Walk in deterministic order without descending into links or excluded trees."""
+    skip = {(root / name).resolve() for name in exclude}
+
+    def visit(directory):
+        for item in sorted(directory.iterdir()):
+            if item.name == ".git" or item.is_symlink() or item in skip:
+                continue
+            if item.resolve() != item:  # Includes directory junctions on Windows.
+                continue
+            name = item.relative_to(root).as_posix()
+            if item.is_dir():
+                yield {"path": name, "type": "directory"}
+                yield from visit(item)
+            elif item.is_file():
+                yield {"path": name, "type": "file", "bytes": item.stat().st_size,
+                       "sha256": digest(item)}
+
+    yield from visit(root)
 
 
 def verify(root, manifest):
@@ -43,12 +53,14 @@ if __name__ == "__main__":
     parser.add_argument("command", choices=["list", "verify"])
     parser.add_argument("root", type=Path)
     parser.add_argument("manifest", type=Path, nargs="?")
+    parser.add_argument("--exclude", action="append", default=[], metavar="PATH",
+                        help="skip this root-relative path when listing (repeatable)")
     args = parser.parse_args()
     directory = args.root.resolve(strict=True)
     if not directory.is_dir():
         parser.error("expected a directory")
     if args.command == "list":
-        for entry in inventory(directory):
+        for entry in inventory(directory, args.exclude):
             print(json.dumps(entry))
     elif args.manifest:
         print(verify(directory, args.manifest), "files verified")

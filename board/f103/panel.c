@@ -1,5 +1,6 @@
 #include "board.h"
 #include "pins.h"
+// Adjacent halfword addresses straddle the RS address-line transition.
 #define COMMAND (*(volatile uint16_t *)0x6c0007feUL)
 #define DATA (*(volatile uint16_t *)0x6c000800UL)
 static unsigned width, height;
@@ -50,6 +51,7 @@ bool panel_start(unsigned orientation) {
         set(0xc6, 0x0f);
         COMMAND = 0x21;
     }
+    // MADCTL: scan directions and X/Y exchange, plus BGR. COLMOD selects RGB565.
     const unsigned mirror[] = {0x40, 0x20, 0x80, 0xe0};
     set(0x36, mirror[orientation % 4] | 8);
     set(0x3a, 0x55);

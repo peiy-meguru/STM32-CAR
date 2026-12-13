@@ -24,7 +24,7 @@ ARM 与主机不要共用输出目录。默认固件在 `build/arm/board/f103`�
 - 驱动探测：面板按控制器 ID 选择 ILI9341（`0x9341`）或 ST7789（`0x7789`、`0x8552`），未知型号不点亮。用 `diagnostics.flash_id` 检查存储器的 JEDEC ID。请在目标板上核对 `diagnostics.probe`、`detected_id`、`driver_id`、`heartbeat`、`clock_hz`、`status`。状态 1 表示时钟失败，2 表示面板失败，3 表示主循环已启动。
 - PA0 高有效，去抖 30 ms。PE0/1/2/6 从车体左至右，高电平为黑。L298N 的右 EN1=PD12、IN1/2=PA5/6（前进 10），左 EN2=PD13、IN3/4=PA7/PD11（前进 01）。去掉使能跳帽，逻辑与电机电源共地。换向先关使能，制动时四个 IN 低且 EN 全开，停车后 EN 全关。
 - 超声 PG9 发射，PG10 回波必须经适当分压或电平转换。遥控接收 PB9，空闲高。SPI2 模式 0，PB12 片选，PB13/14/15 接 SCK/MISO/MOSI，PG7 拉高取消另一设备片选。存储假设为兼容 25Q128 指令、容量字节 0x18 的芯片。
-- 工程假设：方向、占空比、测距窗口、角速度、轮速比、面板初始化表与所有运动时长均待复测。调整 `apps/main.cpp` 中的 `SETTINGS`、`COURSE`、`ROTATION` 后重建。板型变化时分别检查地址、GPIO 复用和供电，记录测量结果。
+- 工程假设：方向、占空比、测距窗口、角速度、轮速比、面板初始化表与所有运动时长均待复测。调整 `apps/settings.hpp` 中的 `SETTINGS`、`COURSE`、`ROTATION` 后重建。板型变化时分别检查地址、GPIO 复用和供电，记录测量结果。
 
 ## 台架次序
 

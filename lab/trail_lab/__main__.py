@@ -24,10 +24,13 @@ def recording(args):
     if args.command == "filter":
         rows = list(filter(analysis.usable, rows))
     elif args.command == "turns":
-        turns = analysis.windows(rows, args.direction, args.bridge, args.minimum, args.stride)
+        turns = list(analysis.windows(rows, args.direction, args.bridge, args.minimum, args.stride))
         rows = [dict(r, turn_id=i) for i, turn in enumerate(turns, 1) for r in turn]
     codec.save(args.output, rows)
-    return {"samples": len(rows)}
+    result = {"samples": len(rows)}
+    if args.command == "turns":
+        result["windows"] = [analysis.turn_summary(turn) for turn in turns]
+    return result
 
 
 def positive(value):
