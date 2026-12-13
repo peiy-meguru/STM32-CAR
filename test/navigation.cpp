@@ -1,0 +1,88 @@
+#include "trail/navigation.hpp"
+#include "check.hpp"
+#include <initializer_list>
+using namespace trail;
+int main() {
+    Input in{{6, 6, true}, {1, 500, 500, true}, true};
+    for (int mask = 0; mask < 16; mask++) {
+        Line line{uint8_t(mask), uint8_t(mask), true};
+        Tracker t;
+        for (int i = 0; i < 40; i++) {
+            Drive d = t.steer(line, {});
+            CHECK(d.left >= -500 && d.right >= -500 && d.left <= 500 && d.right <= 500);
+            CHECK((d.left - d.right) * line.position() >= 0);
+        }
+    }
+    Tuning cfg;
+    cfg.search_white = true;
+    Mission follow(Mode::Follow, cfg);
+    CHECK(follow.tick(in).phase == Phase::Run);
+    Input white{{0, 0, true}};
+    for (int i = 1; i < 50; i++)
+        CHECK(follow.tick(white).applied.right < 0);
+    CHECK(follow.tick(white).fault == Fault::Lost);
+    for (int i = 0; i < 15; i++)
+        follow.tick(white);
+    CHECK(follow.tick(in).phase == Phase::Fault);
+    Mission step(Mode::Step), repeat(Mode::Repeat);
+    for (int i = 0; i < 50; i++) {
+        in.pressed = !i;
+        CHECK(step.tick(in).phase == (i < 12 ? Phase::Run : i < 24 ? Phase::Brake : Phase::Idle));
+        CHECK(repeat.tick(in).phase == (i % 24 < 12 ? Phase::Run : Phase::Brake));
+    }
+    in.pressed = true;
+    CHECK(repeat.tick(in).applied.brake);
+    in.pressed = false;
+    for (int i = 0; i < 12; i++)
+        repeat.tick(in);
+    CHECK(repeat.tick(in).phase == Phase::Idle);
+    Course c;
+    c.confirmations = 2;
+    Mission avoid(Mode::Avoid, {}, c);
+    in.pressed = true;
+    CHECK(avoid.tick(in).limit == 500);
+    in.pressed = false;
+    in.range = {2, 350, 350, true};
+    CHECK(avoid.tick(in).limit == 400);
+    in.range = {3, 220, 350, true};
+    for (int i = 0; i < 10; i++)
+        CHECK(avoid.tick(in).phase == Phase::Run);
+    in.range.serial++;
+    CHECK(avoid.tick(in).phase == Phase::Stop);
+    for (auto mode : {Mode::Straight, Mode::Avoid}) {
+        Mission m(mode);
+        in.pressed = true;
+        Motion state = m.tick(in);
+        CHECK(state.phase == Phase::Stop);
+        in.pressed = false;
+        bool seek = false, scanned = false;
+        int balance = 0;
+        for (int i = 1; i < 800 && state.phase != Phase::Run; i++) {
+            if (i % 10 == 0)
+                in.range = {in.range.serial + 1, 700, 700, true};
+            state = m.tick(in);
+            if (state.applied.left * state.applied.right < 0)
+                balance += state.applied.left;
+            seek |= state.phase == Phase::Seek;
+            scanned |= state.phase == Phase::Right;
+            CHECK(state.fault == Fault::None);
+        }
+        CHECK(seek && scanned == (mode == Mode::Straight) && state.phase == Phase::Run &&
+              balance == 0);
+        CHECK(state.cruise_ms == 10);
+        if (mode == Mode::Straight) {
+            for (int i = 1; i < 1000; i++)
+                CHECK(m.tick(in).applied.left == 400);
+            CHECK(m.tick(in).applied.brake);
+        }
+        in.range = {1, 200, 200, true};
+    }
+    in.pressed = true;
+    in.storage_ok = false;
+    CHECK(Mission(Mode::Record).tick(in).fault == Fault::Storage);
+    in.range.fresh = false;
+    CHECK(Mission(Mode::Straight).tick(in).fault == Fault::Range);
+    in.line.valid = false;
+    CHECK(Mission(Mode::Step).tick(in).fault == Fault::Storage);
+    CHECK(Mission(Mode::Follow).tick(in).fault == Fault::Sensor);
+}

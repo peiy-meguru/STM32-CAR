@@ -1,0 +1,7 @@
+function(trail_test name)
+  add_executable(${name} ${name}.cpp)
+  target_link_libraries(${name} PRIVATE Trail::trail)
+  add_test(NAME ${name} COMMAND ${name})
+endfunction()
+trail_test(signals)
+trail_test(navigation)
