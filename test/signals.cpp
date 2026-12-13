@@ -15,6 +15,11 @@ int main() {
     CHECK(encode(Drive::hold()).en1 == 1000 && encode({}).en1 == 0);
     CHECK((Drive{2000, -1000}.limited(500).right == -250));
     Button b;
+    // Holding the key through reset must not create a start edge. A short
+    // bounce near release must not arm it either.
+    CHECK(!b.press(0, true) && !b.press(3000, true));
+    CHECK(!b.press(3010, false) && !b.press(3030, true) && !b.press(3090, true));
+    CHECK(!b.press(3100, false) && !b.press(3130, false) && !b.down());
     CHECK(!b.press(0xfffffff0, true) && b.press(14, true) && !b.press(100, true));
     for (int i = 0; i < 16; ++i)
         for (int m = 0; m < 16; ++m) {

@@ -55,6 +55,10 @@ class Tracker {
     const Feedback &feedback() const { return state_; }
 };
 
+// The timers and the display share the same definition of completed cruise time.
+constexpr unsigned RATIO_MS = 5000;
+constexpr unsigned STRAIGHT_MS = 10000;
+
 enum class Phase : uint8_t {
     Idle,
     Run,

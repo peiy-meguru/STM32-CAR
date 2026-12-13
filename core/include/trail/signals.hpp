@@ -17,7 +17,9 @@ Bridge encode(Drive drive);
 
 class Button {
     uint32_t changed_ = 0;
-    bool raw_ = false, stable_ = false;
+    // Treat an unknown power-up level as held. Require a stable release before
+    // accepting a launch or a destructive log confirmation.
+    bool raw_ = true, stable_ = true;
 
   public:
     bool press(uint32_t now_ms, bool high);

@@ -13,6 +13,24 @@ int main() {
             CHECK((d.left - d.right) * line.position() >= 0);
         }
     }
+    // Exercise physical bench profiles without line or range hardware.
+    Mission ratio(Mode::Ratio), ramp(Mode::Ramp);
+    Input bench;
+    for (unsigned tick = 0; tick <= 8600; ++tick) {
+        bench.pressed = tick == 0;
+        auto r = ramp.tick(bench);
+        if (tick == 0 || tick == 8600)
+            CHECK(r.applied.left == 150 && r.applied.right == 150);
+        if (tick == 8500)
+            CHECK(r.applied.left == 1000 && r.applied.right == 1000);
+        auto pair = ratio.tick(bench);
+        if (tick < 500)
+            CHECK(pair.applied.left == 500 && pair.applied.right == 1000);
+        else if (tick < 512)
+            CHECK(pair.applied.brake && pair.cruise_ms == 5000);
+        else
+            CHECK(pair.phase == Phase::Idle && !pair.applied.brake);
+    }
     Tuning cfg;
     cfg.search_white = true;
     Mission follow(Mode::Follow, cfg);

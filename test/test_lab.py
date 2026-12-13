@@ -29,6 +29,8 @@ class Interchange(unittest.TestCase):
         self.assertEqual(step[0]["error_milli"], -244)
         self.assertEqual(motion[0]["pwm_tick"], 33)
         for summary in analysis.report(self.rows, 10)["runs"]:
+            self.assertEqual(summary["drive_mismatch"], 0)
+            self.assertTrue(summary["stopped"])
             self.assertEqual((summary["sequence_gaps"], summary["irregular"]), (0, 0))
         self.assertEqual(analysis.metrics(motion[::2], 10)["sequence_gaps"], 3)
         with tempfile.TemporaryDirectory() as folder:

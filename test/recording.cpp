@@ -12,8 +12,12 @@ bool nor_start() {
 uint32_t millis() {
     return 0;
 }
+static Bridge pins;
 Levels levels() {
-    return {1, 1, 33};
+    // Include the instantaneous EN levels at a nonzero PWM phase. Stopped
+    // samples must also reflect the most recently applied bridge command.
+    unsigned d = (pins.pins >> 3) | (pins.enabled(1, 33) << 1) | (pins.enabled(2, 33) << 2);
+    return {uint8_t(pins.pins & 7), uint8_t(d), 33};
 }
 
 // Exercise the firmware's actual ordering with a NOR substitute and a wrapping timer.
@@ -34,6 +38,7 @@ int main(int argc, char **argv) {
             recorder.gate(view, view.input.pressed, tick * 10);
             view.motion = mission.tick(view.input);
             view.feedback = mission.feedback();
+            pins = encode(view.motion.applied);
             recorder.sample(view, prev, tick);
             CHECK(view.motion.fault == Fault::None);
             if (!view.motion.active())

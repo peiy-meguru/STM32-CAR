@@ -203,8 +203,8 @@ void Mission::advance(const Input &in) {
         detour(in);
         return;
     }
-    if ((mode_ == Mode::Straight && m.cruise_ms >= 10000) ||
-        (mode_ == Mode::Ratio && elapsed_ >= 5000) ||
+    if ((mode_ == Mode::Straight && m.cruise_ms >= STRAIGHT_MS) ||
+        (mode_ == Mode::Ratio && m.cruise_ms >= RATIO_MS) ||
         ((mode_ == Mode::Step || mode_ == Mode::Repeat) && elapsed_ >= 120)) {
         stop();
         return;

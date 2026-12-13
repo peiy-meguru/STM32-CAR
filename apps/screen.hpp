@@ -78,7 +78,17 @@ class Screen {
                  unsigned(diagnostics.overflows));
             return;
         }
-        line(1, "T %u.%02uS P %u%%", m.cruise_ms / 1000, m.cruise_ms / 10 % 100, m.cruise_ms / 100);
+        // Progress is meaningful only for missions with a fixed cruise budget.
+        unsigned seconds = m.cruise_ms / 1000, hundredths = m.cruise_ms / 10 % 100;
+        if (mode == Mode::Straight || mode == Mode::Ratio) {
+            unsigned duration = mode == Mode::Straight ? STRAIGHT_MS : RATIO_MS;
+            line(1, "T %u.%02uS P %u%%", seconds, hundredths, m.cruise_ms * 100 / duration);
+        } else if (mode == Mode::Ramp)
+            line(1, "T %u.%02uS PWM %u%%", seconds, hundredths, unsigned(b.en1) / 10);
+        else if (moves(mode))
+            line(1, "T %u.%02uS", seconds, hundredths);
+        else
+            line(1, "%s", mode == Mode::Sonar ? "ULTRASOUND" : "REFLECTANCE");
         line(2, "REQ %d %d", m.request.left, m.request.right);
         line(3, "OUT %d %d", m.applied.left, m.applied.right);
         line(4, "EN %u %u IN %X%X", unsigned(b.en2), unsigned(b.en1), unsigned(io.a),
