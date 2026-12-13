@@ -39,7 +39,7 @@ Record snapshot(const Motion &m, const Input &in, const Feedback &f, uint32_t se
     r.right_state = state(r.output_right);
     r.tick = r.sample_tick = tick;
     r.limit = m.limit;
-    r.stage = m.limit / 10;
+    r.stage = m.limit <= 500 ? 0 : m.limit <= 750 ? 1 : 2;
     r.session = session;
     r.fault = uint16_t(m.fault);
     return r;
@@ -90,7 +90,7 @@ bool Journal::write(uint32_t at, const void *src, unsigned n) {
     auto bytes = static_cast<const uint8_t *>(src);
     uint8_t check[256];
     while (n) {
-        unsigned length = std::min(n, 256 - at % 256);
+        unsigned length = std::min<unsigned>(n, 256 - at % 256);
         if (!chip_.program(at, bytes, length) || !chip_.read(at, check, length) ||
             std::memcmp(bytes, check, length))
             return false;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Trail VERSION 0.3.0 LANGUAGES CXX)
+project(Trail VERSION 0.4.0 LANGUAGES CXX)
 add_library(trail STATIC core/src/signals.cpp core/src/tracker.cpp core/src/navigation.cpp core/src/journal.cpp)
 add_library(Trail::trail ALIAS trail)
 target_include_directories(trail PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/core/include> $<INSTALL_INTERFACE:include>)
