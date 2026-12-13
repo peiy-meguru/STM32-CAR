@@ -1,6 +1,7 @@
 """Inspect recordings or run reproducible host experiments."""
 import argparse
 import json
+import subprocess
 from pathlib import Path
 
 from . import analysis, codec
@@ -59,10 +60,12 @@ def main(argv=None):
             p.add_argument("--direction", choices=("left", "right"), required=True)
             p.add_argument("--bridge", type=int, choices=range(11), default=2)
             p.add_argument("--minimum", type=positive, default=2)
+    from . import experiments
+    experiments.register(commands, positive)
     args = parser.parse_args(argv)
     try:
         print(json.dumps(args.action(args), indent=2, allow_nan=False))
-    except (ValueError, KeyError, OSError, TypeError) as error:
+    except (ValueError, KeyError, OSError, TypeError, ImportError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
 
 

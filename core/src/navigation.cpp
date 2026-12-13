@@ -253,6 +253,10 @@ Motion Mission::tick(const Input &in) {
     if (m.phase == Phase::Run)
         m.cruise_ms += 10;
     m.applied = m.request.limited(m.phase == Phase::Run ? m.limit : 1000);
+    if (m.phase == Phase::Run && tracks(mode_)) {
+        m.applied.left = m.applied.left * tune_.left_scale / 1000;
+        m.applied.right = m.applied.right * tune_.right_scale / 1000;
+    }
     if (tune_.swap)
         std::swap(m.applied.left, m.applied.right);
     elapsed_ = (elapsed_ + 10) % 86000;

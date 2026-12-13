@@ -33,6 +33,8 @@ struct Tuning {
     int kp = 560, ki = 20, kd = 12; // Q10, time base seconds
     int peak = 500, trim = 0;
     bool search_white = false, sharp = false, adapt = false, swap = false;
+    // Independent wheel calibration, applied before the optional physical channel swap.
+    int left_scale = 1000, right_scale = 1000;
     bool valid() const;
 };
 struct Feedback {
@@ -42,7 +44,7 @@ struct Feedback {
 };
 class Tracker {
     Feedback state_{};
-    int previous_ = 0, history_[6] = {}, age_ = 0, samples_ = 0;
+    int previous_ = 0, history_[6] = {}, ramp_ms_ = 0, trim_ticks_ = 0, samples_ = 0;
     bool ready_ = false;
     int estimate(Line line, const Tuning &cfg);
 

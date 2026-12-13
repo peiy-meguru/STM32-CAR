@@ -4,7 +4,8 @@
 namespace trail {
 bool Tuning::valid() const {
     return kp >= 0 && kp <= 8192 && ki >= 0 && ki <= 8192 && kd >= 0 && kd <= 1024 && peak >= 300 &&
-           peak <= 1000 && trim >= -250 && trim <= 250;
+           peak <= 1000 && trim >= -250 && trim <= 250 && left_scale >= 100 && left_scale <= 1000 &&
+           right_scale >= 100 && right_scale <= 1000;
 }
 int Tracker::estimate(Line line, const Tuning &cfg) {
     auto &s = state_;
@@ -61,11 +62,13 @@ Drive Tracker::steer(Line line, const Tuning &cfg) {
     int u = (cfg.kp * s.error + cfg.ki * s.integral + cfg.kd * s.derivative) / 1024;
     s.steering = std::clamp(u, -1000, 1000);
     int a = std::abs(s.error);
-    if (!age_)
+    if (!ramp_ms_)
         s.trim = cfg.trim;
-    if (cfg.adapt && age_ % 100 == 90 && line.centered() && a <= 250)
+    // Ramp and adaptation use separate clocks: adaptation continues after startup.
+    ramp_ms_ = std::min(1000, ramp_ms_ + 10);
+    trim_ticks_ = (trim_ticks_ + 1) % 10;
+    if (cfg.adapt && !trim_ticks_ && line.centered() && a <= 250)
         s.trim = std::clamp(s.trim + s.error / 30, -250, 250);
-    age_ = age_ == 1000 ? 910 : age_ + 10;
     int base = cfg.sharp ? (a > 750 ? 400 : a > 350 ? 600 : a ? 900 : 1000) : 1000 - a * 2 / 5;
     if (s.lost_ms)
         base = 0;
@@ -76,8 +79,9 @@ Drive Tracker::steer(Line line, const Tuning &cfg) {
         else
             r -= 3 * s.steering;
     }
-    int ceiling = std::min(cfg.peak, 300 + age_ * 3);
-    s.saturated = u != s.steering || std::max(std::abs(l), std::abs(r)) > 1000;
+    int ceiling = std::min(cfg.peak, 300 + ramp_ms_ * 3);
+    // Common scaling preserves curvature. Only a clipped PID value loses gain information.
+    s.saturated = u != s.steering;
     return Drive{l, r}.limited(ceiling);
 }
 } // namespace trail

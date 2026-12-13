@@ -14,5 +14,5 @@ find_package(Python3 3.11 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
   add_test(NAME lab COMMAND ${Python3_EXECUTABLE} -B -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(lab PROPERTIES ENVIRONMENT
-    "PYTHONPATH=${PROJECT_SOURCE_DIR}/lab;TRAIL_RECORDER=$<TARGET_FILE:recording>")
+    "PYTHONPATH=${PROJECT_SOURCE_DIR}/lab;TRAIL_SIM_LIBRARY=$<TARGET_FILE:trail_sim>;TRAIL_RECORDER=$<TARGET_FILE:recording>")
 endif()
