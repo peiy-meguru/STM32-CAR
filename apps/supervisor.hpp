@@ -7,6 +7,19 @@ namespace trail {
 enum class Stage { Idle, Following, Avoiding, Braking, Finished, Fault };
 
 namespace lifecycle {
+// The screen and the SML guard must agree about why a start is blocked.
+inline const char *blocker(const Input &in, int clearance_mm) {
+    if (!in.on_time)
+        return "LATE";
+    if (!in.line.centered())
+        return "CENTER LINE";
+    if (in.range.nearest() <= 0)
+        return "NO ECHO";
+    if (in.range.nearest() < clearance_mm)
+        return "TOO CLOSE";
+    return nullptr;
+}
+
 struct Start {
     const Input &input;
     int clearance_mm;
@@ -21,9 +34,7 @@ struct Rules {
     auto operator()() const {
         using namespace boost::sml;
         auto ready = [](const Start &e) {
-            const auto &in = e.input;
-            return in.pressed && in.on_time && in.line.centered() &&
-                   in.range.nearest() >= e.clearance_mm;
+            return e.input.pressed && !blocker(e.input, e.clearance_mm);
         };
         // clang-format off
         return make_transition_table(
@@ -66,6 +77,24 @@ class Supervisor {
         if (machine_.is("finished"_s))
             return Stage::Finished;
         return Stage::Fault;
+    }
+
+    const char *message(const Input &in) const {
+        switch (state()) {
+        case Stage::Idle:
+        case Stage::Finished:
+            if (const auto reason = lifecycle::blocker(in, clearance_mm_))
+                return reason;
+            return state() == Stage::Idle ? "READY" : "FINISHED";
+        case Stage::Following:
+            return "TRACK";
+        case Stage::Avoiding:
+            return "DETOUR";
+        case Stage::Braking:
+            return "STOPPING";
+        default:
+            return "RESET";
+        }
     }
 
     // A finish input is a level, never an instruction to start another run.

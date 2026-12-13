@@ -4,7 +4,8 @@ param(
     [string]$Toolchain = $env:TRAIL_ARM_BIN,
     [string]$Out,
     [string]$Target = 'all',
-    [string]$SmlInclude = $env:TRAIL_SML_INCLUDE
+    [string]$SmlInclude = $env:TRAIL_SML_INCLUDE,
+    [string]$Kernel = $env:TRAIL_FREERTOS
 )
 $ErrorActionPreference = 'Stop'
 function Invoke-Checked([string]$Program, [string[]]$Arguments) {
@@ -22,6 +23,8 @@ $options = @('-S', $PSScriptRoot, '-B', $Out, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE
 # Always pass the option, including an empty value to clear a previous configuration.
 if ($SmlInclude) { $SmlInclude = (Resolve-Path -LiteralPath $SmlInclude).Path }
 $options += "-DTRAIL_SML_INCLUDE:PATH=$SmlInclude"
+if ($Kernel) { $Kernel = (Resolve-Path -LiteralPath $Kernel).Path }
+$options += "-DTRAIL_FREERTOS:PATH=$Kernel"
 if (!$HostTests) {
     if (!$Sdk) { throw 'Set TRAIL_SDK or pass -Sdk. See docs/hardware.md.' }
     $options += "-DTRAIL_SDK:PATH=$((Resolve-Path -LiteralPath $Sdk).Path)"

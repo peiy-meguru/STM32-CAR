@@ -1,5 +1,5 @@
+#include "ranging.hpp"
 #include "recording.hpp"
-#include "settings.hpp"
 #ifdef TRAIL_SUPERVISED
 #include "supervisor.hpp"
 #endif
@@ -25,23 +25,6 @@ void receive(DisplayData &view, Nec &receiver) {
         ++diagnostics.keys;
     diagnostics.decode_errors = receiver.errors;
 }
-void measure(DisplayData &view, Echo &echo, uint32_t now) {
-    uint32_t duration;
-    if (ping(&duration)) {
-        diagnostics.echo_us = duration;
-        if (echo.pulse(now, duration) && MODE == Mode::Sonar)
-            view.near = duration <= (view.near ? 2200u : 2000u);
-        diagnostics.missed = echo.timeouts;
-        diagnostics.rejected = echo.rejected;
-    }
-    auto r = echo.read(now);
-    view.input.range = r;
-    diagnostics.distance_mm = r.nearest();
-    if (!r.fresh)
-        view.near = false;
-    else if (MODE != Mode::Sonar)
-        view.near = r.nearest() <= (view.near ? COURSE.clear_mm : COURSE.near_mm);
-}
 } // namespace
 int main() {
     constexpr bool REFLECT = tracks(MODE) || MODE == Mode::Infrared;
@@ -56,6 +39,9 @@ int main() {
         failed(2);
     Screen lcd(ROTATION);
     DisplayData view;
+#ifdef TRAIL_SUPERVISED
+    view.message = "WAIT";
+#endif
     if constexpr (MODE == Mode::Display)
         lcd.bars(true, 0);
     else
@@ -78,7 +64,7 @@ int main() {
     for (;;) {
         uint32_t now = millis();
         if constexpr (measures(MODE))
-            measure(view, echo, now);
+            view.input.range = measure(MODE, echo, now, view.near);
         if constexpr (MODE == Mode::Remote)
             receive(view, receiver);
         unsigned dt = now - last;
@@ -103,6 +89,7 @@ int main() {
             view.feedback = mission.feedback();
 #ifdef TRAIL_SUPERVISED
             diagnostics.supervisor = unsigned(mission.state());
+            view.message = mission.message(view.input);
 #endif
             // Commit wheel state before sampling pins for the same log row.
             auto output = encode(view.motion.applied);

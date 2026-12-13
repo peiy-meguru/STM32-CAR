@@ -55,6 +55,7 @@ struct Robot {
 |`avoid`、`straight`|循迹绕障并重捕线；只用测距，累计直行 10 秒|
 |`export`|通过调试器读取板载 SPI Flash 的日志区|
 |`supervised`（可选）|SML 管理启停、循迹、绕障、完成和故障；启用方法见[扩展构建](docs/hardware.md#扩展构建)|
+|`scheduled`（可选）|同一套 SML 任务在 FreeRTOS 上运行；[采集、控制、电机、显示分工](docs/design.md#任务调度)|
 
 ## 阅读顺序
 

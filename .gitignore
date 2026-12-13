@@ -21,6 +21,7 @@
 !/pyproject.toml
 !/cmake/
 !/cmake/arm.cmake
+!/cmake/freertos.cmake
 
 # Controller, firmware applications and target port
 !/core/

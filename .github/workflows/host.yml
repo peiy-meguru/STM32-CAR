@@ -22,3 +22,21 @@ jobs:
           cmake -S examples -B build/example -DCMAKE_PREFIX_PATH="$PWD/build/install"
           cmake --build build/example
           ctest --test-dir build/example --output-on-failure
+  scheduled:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch optional dependencies outside the checkout
+        run: |
+          git clone --quiet --depth=1 --branch v1.1.13 https://github.com/boost-ext/sml.git "$RUNNER_TEMP/sml"
+          git clone --quiet --depth=1 --branch V11.2.0 https://github.com/FreeRTOS/FreeRTOS-Kernel.git "$RUNNER_TEMP/kernel"
+          test "$(git -C "$RUNNER_TEMP/sml" rev-parse HEAD)" = 8015e095dab82c03eb2277258645956bcd84cbcb
+          test "$(git -C "$RUNNER_TEMP/kernel" rev-parse HEAD)" = 0adc196d4bd52a2d91102b525b0aafc1e14a2386
+      - name: Run the mission and scheduling tests with the POSIX port
+        run: |
+          cmake -S . -B build/tasks -DCMAKE_BUILD_TYPE=Release \
+            -DTRAIL_SML_INCLUDE="$RUNNER_TEMP/sml/include" -DTRAIL_FREERTOS="$RUNNER_TEMP/kernel"
+          cmake --build build/tasks --target supervisor scheduled --parallel
+          ctest --test-dir build/tasks -R '^(supervisor|scheduled)$' --no-tests=error --output-on-failure

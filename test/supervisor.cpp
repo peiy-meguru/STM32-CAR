@@ -1,5 +1,6 @@
 #include "supervisor.hpp"
 #include "check.hpp"
+#include <cstring>
 using namespace trail;
 
 namespace {
@@ -9,10 +10,12 @@ Input start() {
 void rejected(Input in) {
     Supervisor car;
     CHECK(!car.tick(in).active());
+    CHECK(std::strcmp(car.message(in), "READY") != 0);
     in = start();
     in.pressed = false;
     CHECK(!car.tick(in).active()); // Recovery must not replay the rejected edge.
     CHECK(car.state() == Stage::Idle);
+    CHECK(std::strcmp(car.message(in), "READY") == 0);
 }
 void launch() {
     auto in = start();

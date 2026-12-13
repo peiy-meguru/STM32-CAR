@@ -8,8 +8,13 @@ static volatile Edge edges[128];
 static volatile unsigned head, tail;
 static volatile uint32_t rise, width;
 static volatile bool listening, rising, complete;
+// HAL needs time even during board and panel setup. Only the scheduled
+// image supplies a kernel tick callback after the first task starts.
+extern void scheduler_tick(void) __attribute__((weak));
 void SysTick_Handler(void) {
     HAL_IncTick();
+    if (scheduler_tick)
+        scheduler_tick();
 }
 uint32_t millis(void) {
     return HAL_GetTick();
