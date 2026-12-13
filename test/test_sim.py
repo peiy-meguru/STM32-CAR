@@ -3,11 +3,26 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree
 
-from trail_lab import mesh, sim
+from trail_lab import controller, mesh, sim
 from trail_lab.controller import Tuning, Controller
 from trail_lab.experiments import check
 from trail_lab.plot import plot
 from trail_lab.track import centerline
+
+
+class LibraryLookup(unittest.TestCase):
+    def test_installed_package_ignores_neighboring_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            library = root / "build/host/trail_sim.dll"
+            library.parent.mkdir(parents=True)
+            library.touch()
+            (root / "CMakeLists.txt").touch()
+            (root / "apps").mkdir()
+            (root / "apps/bridge.cpp").touch()
+            module = Path("trail_lab/controller.py")
+            self.assertIsNone(controller._source_library(root / "site-packages" / module))
+            self.assertEqual(controller._source_library(root / "lab" / module), library)
 
 
 class Dynamics(unittest.TestCase):

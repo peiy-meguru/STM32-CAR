@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trail-robot-lab"
-version = "0.8.1"
+version = "0.8.2"
 description = "Motion log analysis and differential drive experiments"
 requires-python = ">=3.11"
 license = {file = "LICENSE"}
@@ -15,5 +15,7 @@ video = ["Pillow", "imageio-ffmpeg"]
 [project.scripts]
 trail-lab = "trail_lab.__main__:main"
 
-[tool.setuptools.packages.find]
-where = ["lab"]
+[tool.setuptools]
+package-dir = {"" = "lab"}
+packages = ["trail_lab"]
+include-package-data = false

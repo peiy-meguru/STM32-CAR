@@ -10,6 +10,12 @@
 
 `.gitignore` 默认忽略未列出的路径。新增模块、工具或文档时，先用 `git check-ignore -v -- 路径` 查看匹配规则，再按需放行父目录和源文件。个人调试代码可命名为 `*.local.cpp` 或 `*_local.py`，实验输出放在 `data/` 或 `captures/`。
 
+## 公开发布范围
+
+源码、示例和测试只使用仓库中可审阅的文件或运行时生成的合成数据。不引用上级工作区的目录、配置、测量记录或文件清单。板级 SDK 和非默认仿真库由使用者显式指定，不随包分发。
+
+发布时用 `git archive --format=zip -o trail.zip HEAD` 导出已审阅的提交，解压到空目录后再构建安装包。`.gitignore` 只影响 Git；直接打包开发目录仍可能带入本地 Python 模块和实验数据。
+
 ## 提交之前
 
 1. 按 README 构建并运行 CTest。`signals` 检查电气映射与采样，`navigation` 检查迁移，`journal` 注入存储错误，`display` 验证显示边界，`recording` 运行虚拟记录器，`lab` 验证跨语言数据与工具。修改公开接口还需运行独立示例。

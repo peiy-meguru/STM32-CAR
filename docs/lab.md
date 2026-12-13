@@ -13,7 +13,7 @@ python -m trail_lab filter data/history.csv data/usable.csv
 python -m trail_lab turns data/history.csv data/left.csv --direction left --stride 10
 ```
 
-也可以 `python -m pip install .` 后使用 `trail-lab`。如果 Python 包已安装到别处，或 CMake 使用自定义目录，设置 `TRAIL_SIM_LIBRARY` 指向相同版本的 `trail_sim.dll`、`trail_sim.so` 或 `trail_sim.dylib`。默认在源码树的 `build/host` 查找。
+也可以 `python -m pip install .` 后使用 `trail-lab`。如果 Python 包已安装到别处，或 CMake 使用自定义目录，设置 `TRAIL_SIM_LIBRARY` 指向相同版本的 `trail_sim.dll`、`trail_sim.so` 或 `trail_sim.dylib`。只有从源码运行时才会自动查找本仓库 `build/host` 下的库。安装包运行仿真时需要显式指定库，分析日志则不需要。
 
 ## 日志生命周期
 

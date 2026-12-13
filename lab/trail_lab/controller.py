@@ -42,11 +42,26 @@ class Output(NamedTuple):
     saturated: int
 
 
+def _source_library(module: Path) -> Path | None:
+    """Only a source checkout has a default build directory, never site-packages."""
+    lab = module.resolve().parent.parent
+    if lab.name != "lab":
+        return None
+    root = lab.parent
+    if not (root / "CMakeLists.txt").is_file() or not (root / "apps/bridge.cpp").is_file():
+        return None
+
+    # A build directory or the library itself may be a link to another project.
+    for suffix in (".so", ".dll", ".dylib"):
+        candidate = (root / "build/host" / f"trail_sim{suffix}").resolve()
+        if candidate.is_relative_to(root) and candidate.is_file():
+            return candidate
+    return None
+
+
 @cache
 def library():
-    root = Path(__file__).resolve().parents[2] / "build/host"
-    path = os.getenv("TRAIL_SIM_LIBRARY") or next((p for p in root.glob("trail_sim.*")
-                                                  if p.suffix in (".so", ".dll", ".dylib")), None)
+    path = os.getenv("TRAIL_SIM_LIBRARY") or _source_library(Path(__file__))
     if not path:
         raise ValueError("build the host target and set TRAIL_SIM_LIBRARY")
     lib = c.CDLL(str(Path(path).resolve(strict=True)))

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Trail VERSION 0.8.1 LANGUAGES CXX)
+project(Trail VERSION 0.8.2 LANGUAGES CXX)
 add_library(trail STATIC core/src/signals.cpp core/src/tracker.cpp core/src/navigation.cpp core/src/journal.cpp)
 add_library(Trail::trail ALIAS trail)
 target_include_directories(trail PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/core/include> $<INSTALL_INTERFACE:include>)
@@ -22,7 +22,12 @@ if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     enable_testing()
     add_subdirectory(test)
     install(TARGETS trail EXPORT TrailTargets ARCHIVE DESTINATION lib)
-    install(DIRECTORY core/include/ DESTINATION include)
+    # A working tree may also contain local board configuration headers.
+    install(FILES
+      core/include/trail/signals.hpp
+      core/include/trail/navigation.hpp
+      core/include/trail/journal.hpp
+      DESTINATION include/trail)
     install(EXPORT TrailTargets FILE TrailConfig.cmake NAMESPACE Trail:: DESTINATION lib/cmake/Trail)
   endif()
 endif()
