@@ -1,0 +1,24 @@
+name: Host and installed library
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test
+        run: |
+          cmake -S . -B build/host -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/host --parallel
+          ctest --test-dir build/host --output-on-failure
+      - name: Exercise all sensor transitions
+        run: PYTHONPATH=lab python3 -B -m trail_lab check --random 25
+      - name: Test a separate consumer
+        run: |
+          cmake --install build/host --prefix "$PWD/build/install"
+          cmake -S examples -B build/example -DCMAKE_PREFIX_PATH="$PWD/build/install"
+          cmake --build build/example
+          ctest --test-dir build/example --output-on-failure

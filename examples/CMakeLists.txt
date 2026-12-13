@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(TrailExample LANGUAGES CXX)
+find_package(Trail CONFIG REQUIRED)
+add_executable(follow_demo follow.cpp)
+target_link_libraries(follow_demo PRIVATE Trail::trail)
+enable_testing()
+add_test(NAME follow_demo COMMAND follow_demo)
