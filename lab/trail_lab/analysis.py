@@ -1,0 +1,134 @@
+"""Segment before filtering: never join turns across boots or missing samples."""
+from itertools import groupby
+from math import sqrt
+from statistics import fmean
+
+from .codec import STEP
+
+
+def identity(r):
+    return (r.get("format_tag", 0), r["session_id"], r.get("run_start", 0), r["speed_stage"])
+
+
+def runs(rows):
+    return [list(items) for _, items in groupby(rows, identity)]
+
+
+def interval(a, b):
+    return (b["timestamp_tick_10ms"] - a["timestamp_tick_10ms"]) % 65536
+
+
+def spacing(a, b, stride):
+    # A continuous recording always publishes its final idle frame, even off cadence.
+    ticks = interval(a, b)
+    if a.get("format_tag") == STEP:
+        return 1
+    if b.get("obstacle_state") == 0 and b.get("format_tag") and 0 < ticks < stride:
+        return ticks
+    return stride
+
+
+def gap(a, b, stride):
+    # Sequence zero is reserved for an uncommitted SRAM row.
+    delta = (b["sequence"] - a["sequence"]) % 0xFFFFFFFF
+    return delta != spacing(a, b, stride)
+
+
+def usable(row):
+    return (row["flags"] & 127 == 17 and not row["fault_code"]
+            and row["black_mask"] not in (0, 9, 15) and row["confidence_milli"] > 0
+            and row.get("step_phase", 0) in (0, 1)
+            and row.get("obstacle_state", 0) in (0, 1)
+            and max(abs(row["applied_left"]), abs(row["applied_right"])) >= 300)
+
+
+def windows(rows, direction, bridge=2, minimum=2, stride=1):
+    """Keep short ambiguous gaps inside a turn; exclude trailing neutral frames."""
+    wanted = {"left": -1, "right": 1}[direction]
+    for run in runs(rows):
+        current, pending, hits, prev = [], [], 0, None
+        for r in run + [None]:
+            if r is None or r["fault_code"] or r["flags"] & 0x62 or not r["flags"] & 1:
+                sign = -wanted
+            elif r["black_mask"] in (0, 6, 9, 15):
+                sign = 0
+            else:
+                position = r["position_milli"]
+                sign = (position > 0) - (position < 0)
+            split = prev and r and (gap(prev, r, stride) or interval(prev, r) != spacing(prev, r, stride)
+                                    or prev.get("step_id") != r.get("step_id"))
+            if split or sign == -wanted or (not sign and len(pending) >= bridge):
+                if hits >= minimum:
+                    yield current
+                current, pending, hits = [], [], 0
+            if sign == wanted:
+                current.extend(pending)
+                current.append(r)
+                pending = []
+                hits += 1
+            elif current and not sign:
+                pending.append(r)
+            prev = r
+
+
+def metrics(rows, stride=1):
+    errors = [r["error_milli"] for r in rows]
+    pairs = list(zip(rows, rows[1:]))
+    continuous = [(a, b) for a, b in pairs if a.get("step_id") == b.get("step_id")]
+    n = len(rows)
+    return dict(run=identity(rows[0]), samples=n, usable=sum(map(usable, rows)),
+                sequence_gaps=sum(gap(a, b, stride) for a, b in pairs),
+                irregular=sum(interval(a, b) != spacing(a, b, stride) for a, b in continuous),
+                stale=sum(r["timestamp_tick_10ms"] != r["sensor_timestamp_tick_10ms"] for r in rows),
+                invalid=sum(not r["flags"] & 1 for r in rows),
+                faults=sum(bool(r["fault_code"]) for r in rows),
+                lost=sum(bool(r["flags"] & 4) for r in rows),
+                clipped=sum(bool(r["flags"] & 8) for r in rows) / n,
+                max_io_ms=max(r["storage_latency_ms"] for r in rows),
+                mae=fmean(map(abs, errors)), rms=sqrt(fmean(x*x for x in errors)),
+                peak=max(map(abs, errors)),
+                reversals=sum(a*b < 0 for a, b in zip(errors, errors[1:])))
+
+
+def report(rows, stride=1):
+    summaries = [metrics(run, stride) for run in runs(rows)]
+    clean = [s for s in summaries if not any(s[k] for k in
+             ("sequence_gaps", "irregular", "stale", "invalid", "faults", "lost"))
+             and s["max_io_ms"] < 10 and s["clipped"] < 0.2 and s["samples"] >= 100
+             and s["usable"] >= s["samples"] / 2]
+    recent = summaries[-3:]
+    review = (len(recent) == 3 and all(s in clean for s in recent)
+              and all(s["run"][0] != STEP for s in recent)
+              and len({s["run"][1] for s in recent}) == 3
+              and len({s["run"][3] for s in recent}) == 1)
+    return {"runs": summaries, "ready_for_manual_review": review}
+
+
+def fit(rows):
+    """Estimate Q10 feedback gains, with an intercept for a constant trim.
+
+    Normalize columns before solving the small normal equations. Reject sessions
+    with no independent excitation instead of reporting arbitrary gains.
+    """
+    data = [r for r in rows if usable(r)]
+    if len(data) < 8 or len(runs(rows)) != 1:
+        raise ValueError("select at least eight usable records from one session and stage")
+    inputs = [(r["error_milli"], r["integral_milli"], r["derivative_milli_per_s"], 1) for r in data]
+    scale = [max(map(abs, column)) or 1 for column in zip(*inputs)]
+    x = [[v / s for v, s in zip(row, scale)] for row in inputs]
+    y = [r["correction_milli"] for r in data]
+    columns = list(zip(*x))
+    matrix = [[sum(a*b for a, b in zip(col, other)) for other in columns + [y]] for col in columns]
+    for i in range(4):
+        pivot = max(range(i, 4), key=lambda j: abs(matrix[j][i]))
+        if abs(matrix[pivot][i]) < 1e-8:
+            raise ValueError("insufficient independent input variation")
+        matrix[i], matrix[pivot] = matrix[pivot], matrix[i]
+        matrix[i] = [v / matrix[i][i] for v in matrix[i]]
+        for j in range(4):
+            if j != i:
+                matrix[j] = [a - matrix[j][i]*b for a, b in zip(matrix[j], matrix[i])]
+    gains = [row[-1] / s for row, s in zip(matrix, scale)]
+    residual = [v - sum(a*b for a, b in zip(gains, row)) for v, row in zip(y, inputs)]
+    return dict(samples=len(data), q10=[g*1024 for g in gains[:3]], bias=gains[3],
+                rmse=sqrt(fmean(e*e for e in residual)))
