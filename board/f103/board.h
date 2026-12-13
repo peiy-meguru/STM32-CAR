@@ -9,6 +9,7 @@ typedef struct {
     uint16_t probe[8], detected_id, driver_id;
     uint32_t distance_mm, echo_us, missed, rejected, keys, decode_errors;
     uint32_t phase, fault, log_count, free_slots, log_base;
+    uint32_t supervisor;
 } Diagnostics;
 extern volatile Diagnostics diagnostics;
 typedef struct {

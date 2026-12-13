@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trail-robot-lab"
-version = "0.8.2"
+version = "0.9.0"
 description = "Motion log analysis and differential drive experiments"
 requires-python = ">=3.11"
 license = {file = "LICENSE"}

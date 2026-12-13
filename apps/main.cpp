@@ -1,5 +1,8 @@
 #include "recording.hpp"
 #include "settings.hpp"
+#ifdef TRAIL_SUPERVISED
+#include "supervisor.hpp"
+#endif
 using namespace trail::settings;
 using namespace trail;
 namespace trail {
@@ -65,7 +68,11 @@ int main() {
     Nec receiver;
     Button button;
     Reflectance reflect;
+#ifdef TRAIL_SUPERVISED
+    Supervisor mission(SETTINGS, COURSE);
+#else
     Mission mission(MODE, SETTINGS, COURSE);
+#endif
     uint32_t last = millis(), paint = last, tick = 0;
     diagnostics.status = 3;
     for (;;) {
@@ -94,6 +101,9 @@ int main() {
             auto previous = view.motion.phase;
             view.motion = mission.tick(view.input);
             view.feedback = mission.feedback();
+#ifdef TRAIL_SUPERVISED
+            diagnostics.supervisor = unsigned(mission.state());
+#endif
             // Commit wheel state before sampling pins for the same log row.
             auto output = encode(view.motion.applied);
             wheels(output.pins, output.en1, output.en2);

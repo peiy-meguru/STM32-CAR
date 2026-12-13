@@ -18,6 +18,19 @@ stm32f1xx-hal-driver/{Inc,Src}/
 
 ARM 与主机不要共用输出目录。默认固件在 `build/arm/board/f103`，含 ELF、BIN、HEX、MAP。链接器为栈预留至少 6 KiB。HSE 8 MHz 倍频至 72 MHz，失败时尝试 HSI 64 MHz。TIM5 计微秒，TIM2 每 50 µs 更新 100 级软件 PWM。主循环停止刷新超过 30 ms，定时器关闭使能。该措施依赖中断和 SysTick 正常运行。
 
+## 扩展构建
+
+默认只构建 13 个基础镜像。可选依赖放在独立目录，由调用者提供；构建不会联网，也不会把依赖头文件安装到 `Trail::trail`。以下命令使用环境变量保存依赖路径。
+
+- `TRAIL_SML_INCLUDE` 指向 [boost-ext/sml](https://github.com/boost-ext/sml/tree/v1.1.13) 的 `include` 目录，含 `boost/sml.hpp`。已验证版本为 `v1.1.13`。
+
+```powershell
+./build.ps1 -HostTests -SmlInclude $env:TRAIL_SML_INCLUDE
+./build.ps1 -Target supervised -SmlInclude $env:TRAIL_SML_INCLUDE
+```
+
+`supervised` 使用与 `avoid` 相同的接线。先架空车轮，在探头偏离中心、无回波或前方不足净空时分别按键，确认电机未启动；恢复有效输入后必须再次按键。通过 `diagnostics.supervisor` 观察[任务状态](design.md#任务状态)。
+
 ## 依据和接线
 
 - 板级资料：STM32F103ZET6 精英版 V2，按原理图与引脚索引使用 FSMC Bank 1 NE4，16 位 Intel 8080 并口、240×320 RGB565。命令和数据分别在 `0x6C0007FE` 和 `0x6C000800`。PG12 片选、PG0 选数据、PD5 写、PD4 读、PB0 背光，板载复位。D0..3 为 PD14/15/0/1，D4..12 为 PE7..15，D13..15 为 PD8..10。

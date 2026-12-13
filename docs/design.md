@@ -31,6 +31,20 @@ flowchart LR
 
 `sharp` 改用分级降速并加强内轮转向，`adapt` 每 100 ms 在中心附近缓慢配平，`left_scale/right_scale` 可单独衰减通道。**`peak` 只约束循迹巡航**。绕行、台架和直行模式使用各自的轮命令，可超过该值。当前控制量为开环 PWM，没有编码器速度反馈。
 
+## 任务状态
+
+`apps/supervisor.hpp` 用 SML 管理单次任务的启动许可和结束原因。`Mission` 继续负责每个 10 ms 节拍的轮速、绕行动作和制动计时。两者各有一个调试字段：`diagnostics.supervisor` 表示任务状态，`diagnostics.phase` 表示具体动作。
+
+|任务状态（数值）|触发条件|下一状态|
+|---|---|---|
+|Idle (0) 或 Finished (4)|新的启动按键、未请求结束、未超期、探头居中、有效距离至少 `clear_mm`（默认 280 mm）|Following (1)；配置非法直接 Fault (5)|
+|Following (1)|下层进入 `Stop` 暂停避障|Avoiding (2)|
+|Avoiding (2)|重新捕线并回正，恢复 `Run`|Following (1)|
+|Following (1) 或 Avoiding (2)|按键结束、外部结束信号或运行故障|Braking (3)|
+|Braking (3)|制动完成|正常 Finished (4)；故障 Fault (5)，复位后才能再启动|
+
+启动条件不满足时丢弃按键。`Supervisor::tick(input, finish)` 的 `finish` 可接外部终点判定，持续为真会禁止再次启动。板上默认由操作员按键结束，未假定黑线特征能唯一标识终点。下表描述的是下层动作，基础镜像直接使用它们。
+
 ## 事件与迁移
 
 下表时长和距离采用默认值。一次 `tick` 只使用一份传感器快照；返回 `Run` 时重新建立循迹历史，避免把绕行前的偏差引入微分。

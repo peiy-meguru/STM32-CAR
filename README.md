@@ -54,6 +54,7 @@ struct Robot {
 |`step`、`repeat`|单次短步并存档；连续短步，不依赖存储|
 |`avoid`、`straight`|循迹绕障并重捕线；只用测距，累计直行 10 秒|
 |`export`|通过调试器读取板载 SPI Flash 的日志区|
+|`supervised`（可选）|SML 管理启停、循迹、绕障、完成和故障；启用方法见[扩展构建](docs/hardware.md#扩展构建)|
 
 ## 阅读顺序
 
