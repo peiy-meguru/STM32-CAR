@@ -4,7 +4,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from random import Random
 
-from . import codec, sim
+from . import codec, obstacle, sim
 from .controller import Controller, Tuning
 from .track import TRACKS, centerline
 
@@ -38,6 +38,13 @@ def write_json(path, result):
 
 
 def execute(a):
+    if a.command == "obstacle":
+        plant = sim.Plant(**json.loads(a.plant.read_text(encoding="utf-8"))) if a.plant else sim.Plant(260, 260, 130, 30, 30, 90, 0)
+        rows = list(obstacle.simulate(a.scenario, plant=plant, ticks=a.ticks, start_y=a.offset,
+                                      side=a.side, turn_ms=a.turn_ms, offset_ms=a.offset_ms))
+        if a.output:
+            codec.save(a.output, rows)
+        return obstacle.score(rows)
     if a.command == "model":
         from .mesh import export
         return export(a.output, a.axle, a.reach)
@@ -78,7 +85,7 @@ def execute(a):
         return sim.evaluate(tuning, plant, **common)
     if a.command == "sweep":
         values = range(a.start, a.stop + 1, a.step)
-        if not 1 <= len(values) <= 500:
+        if a.start > a.stop or a.stop - a.start >= 500 * a.step:
             raise ValueError("choose 1..500 sweep points")
         return list(sim.sweep(tuning, plant, a.field, values, **common))
     baseline = sim.evaluate(tuning, plant, **common)
@@ -97,6 +104,15 @@ def register(commands, positive):
         p.set_defaults(action=execute)
         return p
 
+    p = command("obstacle", "simulate a range-aware detour on a straight course")
+    p.add_argument("--scenario", choices=obstacle.SCENARIOS, default="bypass")
+    p.add_argument("--side", type=int, choices=(-1, 1), default=1, help="+1 right, -1 left")
+    p.add_argument("--plant", type=Path, help="board/vehicle calibration JSON")
+    p.add_argument("--turn-ms", type=positive, default=650, help="simulated obstacle pivot time")
+    p.add_argument("--offset-ms", type=positive, default=1520, help="simulated lateral offset duration")
+    p.add_argument("--ticks", type=positive, default=2000)
+    p.add_argument("--offset", type=float, default=0, help="initial lateral offset in mm")
+    p.add_argument("--output", type=Path)
     p = command("model", "write an OBJ vehicle mesh")
     p.add_argument("output", type=Path)
     p.add_argument("--axle", type=positive, default=130)
@@ -119,7 +135,7 @@ def register(commands, positive):
                               ("suggest", "rank nearby settings using the same trials"),
                               ("render", "render a simulation to PNG frames or MP4")]:
         p = command(name, description)
-        p.add_argument("--plant", type=Path, help="calibration JSON")
+        p.add_argument("--plant", type=Path, help="board/vehicle calibration JSON")
         p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
         p.add_argument("--mode", choices=("follow", "repeat", "step"), default="follow")
         p.add_argument("--ticks", type=positive, default=600)

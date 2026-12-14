@@ -9,13 +9,13 @@ const char *name(Phase p) {
     return NAMES[static_cast<unsigned>(p)];
 }
 bool Course::valid() const {
-    return left_ratio > 0 && left_ratio <= 1000 && (side == 1 || side == -1) &&
-           emergency_mm >= 20 && emergency_mm < near_mm && near_mm >= 40 && near_mm < clear_mm &&
-           clear_mm < approach_mm && approach_mm <= 4000 && confirmations >= 1 &&
-           confirmations <= 10 && clearance_mm > 0 && clearance_mm < 1000 && speed_mm_s >= 50 &&
-           speed_mm_s <= 3000 && turn_deg_s >= 20 && turn_deg_s <= 500 && turn_ms >= 10 &&
-           turn_ms <= 1000 && offset_ms >= 10 && offset_ms <= 5000 && pass_ms >= 10 &&
-           pass_ms <= 5000 && seek_ms >= 10 && seek_ms <= 5000;
+    return (side == 1 || side == -1) && emergency_mm >= 20 && emergency_mm < near_mm &&
+           near_mm >= 40 && near_mm < clear_mm && clear_mm < approach_mm &&
+           approach_mm <= MAX_LOGICAL_RANGE_MM && confirmations >= 1 && confirmations <= 10 &&
+           clearance_mm > 0 && clearance_mm < 1000 && speed_mm_s >= 50 && speed_mm_s <= 3000 &&
+           turn_deg_s >= 20 && turn_deg_s <= 500 && turn_ms >= 10 && turn_ms <= 1000 &&
+           offset_ms >= 10 && offset_ms <= 5000 && pass_ms >= 10 && pass_ms <= 5000 &&
+           seek_ms >= 10 && seek_ms <= 5000;
 }
 void Mission::enter(Phase phase) {
     elapsed_ = 0;
@@ -213,7 +213,7 @@ void Mission::advance(const Input &in) {
         observe(in.range.nearest());
 }
 Drive Mission::command(const Input &in) {
-    auto forward = [this](int speed) { return Drive{speed * course_.left_ratio / 1000, speed}; };
+    auto forward = [](int speed) { return Drive{speed, speed}; };
     auto pivot = [](int sign) { return Drive{350 * sign, -350 * sign}; };
     switch (motion_.phase) {
     case Phase::Run:
@@ -263,12 +263,6 @@ Motion Mission::tick(const Input &in) {
     if (m.phase == Phase::Run)
         m.cruise_ms += 10;
     m.applied = m.request.limited(m.phase == Phase::Run ? m.limit : 1000);
-    if (m.phase == Phase::Run && tracks(mode_)) {
-        m.applied.left = m.applied.left * tune_.left_scale / 1000;
-        m.applied.right = m.applied.right * tune_.right_scale / 1000;
-    }
-    if (tune_.swap)
-        std::swap(m.applied.left, m.applied.right);
     elapsed_ = (elapsed_ + 10) % 86000;
     return m;
 }

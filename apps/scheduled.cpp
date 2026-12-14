@@ -1,5 +1,6 @@
 #include "ranging.hpp"
 #include "screen.hpp"
+#include "settings.h"
 #include "supervisor.hpp"
 #include "watchdog.hpp"
 #include <FreeRTOS.h>
@@ -19,7 +20,7 @@ volatile bool running = false;
 // originate in the kernel itself, so this path must not use a queue or delay.
 [[noreturn]] void halt(unsigned status) {
     taskDISABLE_INTERRUPTS();
-    wheels(0, 0, 0);
+    wheels(0, 0, false);
     diagnostics.status = status;
     for (;;) {
     }
@@ -46,7 +47,7 @@ template <class T> class Latest {
 struct Sample {
     Stamp stamp;
     Input input;
-    bool near = false;
+    bool is_near = false;
 };
 struct Command {
     Stamp stamp;
@@ -61,18 +62,18 @@ struct Pipeline {
 
 void sensor_task(void *arg) {
     auto &pipe = *static_cast<Pipeline *>(arg);
-    Reflectance reflect;
-    Button button;
-    Echo echo;
+    Reflectance reflect{trail_f103_line_geometry()};
+    Button button{TRAIL_F103_BUTTON_DEBOUNCE_MS};
+    RangeFilter echo{TRAIL_F103_ECHO_FRESHNESS_MS};
     Sample sample;
     TickType_t wake = xTaskGetTickCount();
     constexpr auto INTERVAL = pdMS_TO_TICKS(CommandWatchdog::PERIOD_MS);
     for (;;) {
         const auto now = millis();
         sample.stamp.sampled_ms = now;
-        sample.input.line = reflect.sample(sensors(), true, BLACK_HIGH, VOTE);
+        sample.input.line = reflect.sample(sensors(), true, VOTE);
         sample.input.pressed = button.press(now, key_down());
-        sample.input.range = measure(Mode::Avoid, echo, now, sample.near);
+        sample.input.range = measure(echo, now, sample.is_near);
         pipe.samples.send(sample);
         ++sample.stamp.sequence;
         // Never replay a late sample to catch up with the original clock.
@@ -94,7 +95,7 @@ void control_task(void *arg) {
         command.stamp = sample.stamp;
         auto &view = command.view;
         view.input = sample.input;
-        view.near = sample.near;
+        view.is_near = sample.is_near;
         view.motion = mission.tick(view.input);
         view.feedback = mission.feedback();
         command.stage = mission.state();
@@ -117,15 +118,15 @@ void safety_task(void *arg) {
     Command command;
     while (pipe.commands.receive(command, pdMS_TO_TICKS(CommandWatchdog::TIMEOUT_MS)) &&
            guard.accept(command.stamp, millis())) {
-        const auto drive = encode(command.view.motion.applied);
-        wheels(drive.pins, drive.en1, drive.en2);
+        const auto &drive = command.view.motion.applied;
+        command.view.motor_output = wheels(drive.left, drive.right, drive.brake);
         ++diagnostics.heartbeat;
         publish(pipe, command);
     }
 
     // Keep diagnostics and the screen live, but never accept another command
     // after a broken control chain. Restart requires a board reset.
-    wheels(0, 0, 0);
+    wheels(0, 0, false);
     diagnostics.status = 4;
     command = {};
     command.stage = Stage::Fault;

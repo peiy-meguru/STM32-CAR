@@ -2,7 +2,7 @@
 
 把四路红外的读数交给控制器，每 10 ms 得到一对有符号的轮命令。相同的 C++17 代码既能在桌面上跑合成赛道，也能由 STM32F103ZE 固件调用。记录和分析工具用于回答三个问题：探头看到了什么、控制器要求什么、驱动端实际输出了什么。
 
-[接口与状态机](docs/design.md) · [接线与验收](docs/hardware.md) · [日志与仿真](docs/lab.md) · [参与开发](CONTRIBUTING.md)
+[接口与状态机](docs/design.md) · [接线适配](docs/wiring.md) · [接线与验收](docs/hardware.md) · [日志与仿真](docs/lab.md) · [参与开发](CONTRIBUTING.md)
 
 ## 五分钟运行主机示例
 
@@ -28,19 +28,19 @@ Windows 上也可用 `./build.ps1 -HostTests` 代替前三行。[示例](example
 #include <trail/navigation.hpp>
 
 struct Robot {
-    trail::Reflectance probes;
+    trail::Reflectance probes({{-1000, -245, 245, 1000}});
     trail::Mission mission{trail::Mode::Follow};
 
-    trail::Motion update(uint8_t levels, bool read_ok, bool start_stop_edge) {
+    trail::Motion update(uint8_t black_bits, bool read_ok, bool start_stop_edge) {
         trail::Input sample;
-        sample.line = probes.sample(levels, read_ok);
+        sample.line = probes.sample(black_bits, read_ok);
         sample.pressed = start_stop_edge;  // 等探头预热后再请求启动
         return mission.tick(sample);
     }
 };
 ```
 
-驱动层取 `motion.applied`，通过 `trail::encode` 得到方向和使能占空比。每辆车保留一个 `Robot`。若使用自己的采样器，可直接构造 `trail::Line`。串口、调度器、日志与显示均在控制库之外。
+控制库只输出有符号逻辑轮速与制动请求。下游应用在自己的适配层把请求映射为方向、极性和 PWM；本仓库的 F103 适配器还会应用物理左右轮校准曲线，并返回实际映射结果供日志诊断。每辆车保留一个 `Robot`。若使用自己的采样器，可直接构造 `trail::Line`。串口、调度器、日志与显示均在控制库之外。
 
 ## 选择固件
 
@@ -65,4 +65,4 @@ struct Robot {
 - `lab/trail_lab/` 是可独立安装的 Python 包，`tools/` 提供盘点和板上采集入口。
 - `test/` 使用合成样本与模拟设备，`examples/` 独立验证安装后的库。
 
-本版已做主机测试和交叉构建。新固件未在实物上标定或验收，速度、绕障与圈时需以实测为准。代码按 [MIT](LICENSE) 授权，外部 SDK 由使用者单独提供。
+本版已通过主机测试和可选 SML/FreeRTOS 主机端测试；未执行 STM32F103 交叉构建，也未在实物上标定或验收。速度、绕障与圈时需以实测为准。代码按 [MIT](LICENSE) 授权，外部 SDK 与交叉工具链由使用者单独提供。

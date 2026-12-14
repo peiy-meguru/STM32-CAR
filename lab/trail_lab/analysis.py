@@ -4,7 +4,7 @@ from itertools import groupby
 from math import sqrt
 from statistics import fmean
 
-from .codec import MOTION, STEP
+from .codec import MOTION_ADAPTED, MOTION_TAGS, STEP_ADAPTED, STEP_TAGS
 
 
 def identity(r):
@@ -22,7 +22,7 @@ def interval(a, b):
 def spacing(a, b, stride):
     # A continuous recording always publishes its final idle frame, even off cadence.
     ticks = interval(a, b)
-    if a.get("format_tag") == STEP:
+    if a.get("format_tag") in STEP_TAGS:
         return 1
     if b.get("obstacle_state") == 0 and b.get("format_tag") and 0 < ticks < stride:
         return ticks
@@ -45,6 +45,13 @@ def consistent_drive(row):
     pins = (row["gpioa_levels"] & 7) | ((row["gpiod_levels"] & 1) << 3)
     expected = (8 if left > 0 else 4 if left < 0 else 0) | (1 if right > 0 else 2 if right < 0 else 0)
     duty = row["left_en_pwm"], row["right_en_pwm"]
+    tag = row.get("format_tag")
+    if tag in (MOTION_ADAPTED, STEP_ADAPTED):
+        # Revised tags store the board adapter's post-calibration bridge pairs.
+        expected = (row["right_state"] & 3) | ((row["left_state"] & 3) << 2)
+        if pins != expected or max(duty) > 1000:
+            return False
+        return duty == (1000, 1000) if row["flags"] & 2 else True
     if row["flags"] & 2:
         return pins == left == right == 0 and duty in ((0, 0), (1000, 1000))
     return pins == expected and duty == (abs(left), abs(right)) and max(duty) <= 1000
@@ -61,7 +68,7 @@ def rejection(row):
         return "sensor"
     if not consistent_drive(row):
         return "drive"
-    if row.get("format_tag") == STEP:
+    if row.get("format_tag") in STEP_TAGS:
         if row.get("step_phase") != 1:
             return "outside_step"
     elif row.get("obstacle_state", 0) not in (0, 1):
@@ -129,7 +136,7 @@ def metrics(rows, stride=1):
     continuous = [(a, b) for a, b in pairs if a.get("step_id") == b.get("step_id")]
     n = len(rows)
     steps = []
-    if rows[0].get("format_tag") == STEP:
+    if rows[0].get("format_tag") in STEP_TAGS:
         for _, group in groupby(rows, lambda r: r["step_id"]):
             step = list(group)
             # Some recordings include a stationary sample in the first drive slot.
@@ -166,7 +173,7 @@ def report(rows, stride=1):
              and s["usable"] >= s["samples"] / 2]
     recent = summaries[-3:]
     review = (len(recent) == 3 and all(s in clean for s in recent)
-              and all(s["run"][0] == MOTION for s in recent)
+              and all(s["run"][0] in MOTION_TAGS for s in recent)
               and len({s["run"][1] for s in recent}) == 3
               and len({s["run"][3] for s in recent}) == 1)
     return {"runs": summaries, "ready_for_manual_review": review}

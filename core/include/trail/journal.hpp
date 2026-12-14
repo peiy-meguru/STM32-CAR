@@ -2,6 +2,9 @@
 #include "navigation.hpp"
 #include <cstddef>
 namespace trail {
+// A6/A7 record adapter-confirmed physical outputs; A4/A5 retain legacy semantics.
+constexpr uint8_t STEP_RECORD_TAG = 0xa4, MOTION_RECORD_TAG = 0xa5;
+constexpr uint8_t STEP_ADAPTED_RECORD_TAG = 0xa7, MOTION_ADAPTED_RECORD_TAG = 0xa6;
 // Little-endian motion interchange format. Byte offsets are part of the protocol.
 struct Record {
     uint32_t commit, sequence, cycle, sample;

@@ -5,7 +5,14 @@ using namespace trail;
 int main() {
     Input in{{6, 6, true}, {1, 500, 500, true}, true};
     for (int mask = 0; mask < 16; mask++) {
-        Line line{uint8_t(mask), uint8_t(mask), true};
+        constexpr int positions[] = {-1000, -245, 245, 1000};
+        int total = 0, count = 0;
+        for (int probe = 0; probe < 4; ++probe)
+            if (mask & (1 << probe)) {
+                total += positions[probe];
+                ++count;
+            }
+        Line line{uint8_t(mask), uint8_t(mask), true, count ? total / count : 0};
         Tracker t;
         for (int i = 0; i < 40; i++) {
             Drive d = t.steer(line, {});
@@ -31,6 +38,18 @@ int main() {
         else
             CHECK(pair.phase == Phase::Idle && !pair.applied.brake);
     }
+    // Run a full million milliseconds without a restart or accumulated overflow.
+    Mission sustained(Mode::Follow);
+    Input centered{{6, 6, true}};
+    for (unsigned tick = 0; tick < 100000; ++tick) {
+        centered.pressed = tick == 0;
+        const auto state = sustained.tick(centered);
+        CHECK(state.phase == Phase::Run && state.fault == Fault::None);
+        CHECK(state.applied.left >= -1000 && state.applied.left <= 1000);
+        CHECK(state.applied.right >= -1000 && state.applied.right <= 1000);
+    }
+    CHECK(sustained.feedback().lost_ms == 0);
+
     Tuning cfg;
     cfg.search_white = true;
     Mission follow(Mode::Follow, cfg);
@@ -89,8 +108,10 @@ int main() {
               balance == 0);
         CHECK(state.cruise_ms == 10);
         if (mode == Mode::Straight) {
-            for (int i = 1; i < 1000; i++)
-                CHECK(m.tick(in).applied.left == 400);
+            for (int i = 1; i < 1000; i++) {
+                Motion straight = m.tick(in);
+                CHECK(straight.applied.left == straight.applied.right && straight.applied.left > 0);
+            }
             CHECK(m.tick(in).applied.brake);
         }
         in.range = {1, 200, 200, true};
@@ -107,9 +128,9 @@ int main() {
         }
         CHECK(state.phase == Phase::Offset);
         auto blocked = m;
-        auto near = sample;
-        near.range = {near.range.serial + 1, 45, 500, true};
-        auto stop = blocked.tick(near);
+        auto is_near = sample;
+        is_near.range = {is_near.range.serial + 1, 45, 500, true};
+        auto stop = blocked.tick(is_near);
         CHECK(stop.applied.brake && stop.fault == Fault::Blocked);
         auto waiting = mode == Mode::Straight ? Phase::Verify : Phase::Seek;
         for (int i = 0; i < 800 && state.phase != waiting; ++i) {

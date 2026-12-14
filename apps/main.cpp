@@ -1,5 +1,6 @@
 #include "ranging.hpp"
 #include "recording.hpp"
+#include "settings.h"
 #ifdef TRAIL_SUPERVISED
 #include "supervisor.hpp"
 #endif
@@ -50,10 +51,10 @@ int main() {
     Recorder recorder(log, MODE == Mode::Step);
     if constexpr (records(MODE))
         recorder.open();
-    Echo echo;
+    RangeFilter echo{TRAIL_F103_ECHO_FRESHNESS_MS};
     Nec receiver;
-    Button button;
-    Reflectance reflect;
+    Button button{TRAIL_F103_BUTTON_DEBOUNCE_MS};
+    Reflectance reflect{trail_f103_line_geometry()};
 #ifdef TRAIL_SUPERVISED
     Supervisor mission(SETTINGS, COURSE);
 #else
@@ -64,7 +65,7 @@ int main() {
     for (;;) {
         uint32_t now = millis();
         if constexpr (measures(MODE))
-            view.input.range = measure(MODE, echo, now, view.near);
+            view.input.range = measure(echo, now, view.is_near);
         if constexpr (MODE == Mode::Remote)
             receive(view, receiver);
         unsigned dt = now - last;
@@ -79,7 +80,7 @@ int main() {
         last += 10 * (dt / 10);
         ++diagnostics.heartbeat;
         if constexpr (REFLECT)
-            view.input.line = reflect.sample(sensors(), true, BLACK_HIGH, VOTE);
+            view.input.line = reflect.sample(sensors(), true, VOTE);
         view.input.pressed = button.press(now, key_down());
         if constexpr (records(MODE))
             recorder.gate(view, button.down(), now);
@@ -91,13 +92,14 @@ int main() {
             diagnostics.supervisor = unsigned(mission.state());
             view.message = mission.message(view.input);
 #endif
-            // Commit wheel state before sampling pins for the same log row.
-            auto output = encode(view.motion.applied);
-            wheels(output.pins, output.en1, output.en2);
+            // The board adapter receives signed logical requests and owns all pin mapping.
+            TrailMotorOutput output = wheels(view.motion.applied.left, view.motion.applied.right,
+                                             view.motion.applied.brake);
+            view.motor_output = output;
             diagnostics.phase = unsigned(view.motion.phase);
             diagnostics.fault = unsigned(view.motion.fault);
             if constexpr (records(MODE))
-                recorder.sample(view, previous, tick);
+                recorder.sample(view, previous, tick, output);
         }
         if constexpr (MODE == Mode::Display) {
             if (now - paint >= 500) {

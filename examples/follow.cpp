@@ -1,8 +1,8 @@
-#include <trail/navigation.hpp>
 #include <cstdio>
+#include <trail/navigation.hpp>
 
 int main() {
-    trail::Reflectance probes;
+    trail::Reflectance probes({{-1000, -245, 245, 1000}});
     trail::Mission car(trail::Mode::Follow);
     trail::Input input;
     bool turned_left = false;

@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lab"))
-from trail_lab.codec import decode, save, STEP
+from trail_lab.codec import decode, save, STEP_TAGS
 
 
 def symbol(nm, image, key):
@@ -84,10 +84,10 @@ def capture(image, output, mode, restore, openocd, nm):
         data = (output / "ram.bin").read_bytes()
     rows = decode(data, mode)
     save(output / "history.csv", rows)
-    if rows[-1]["format_tag"] == STEP:
+    if rows[-1]["format_tag"] in STEP_TAGS:
         start = rows[-1]["run_start"]
         save(output / "latest-step.csv", [r for r in rows if r["run_start"] == start
-                                           and r["format_tag"] == STEP])
+                                           and r["format_tag"] in STEP_TAGS])
     return len(rows)
 
 

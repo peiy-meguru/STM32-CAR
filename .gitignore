@@ -13,6 +13,7 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/host.yml
+!/.github/workflows/release.yml
 
 # Build, installation and flashing
 !/CMakeLists.txt
@@ -48,6 +49,8 @@
 !/tools/
 !/tools/capture.py
 !/tools/catalog.py
+!/tools/benchmark.py
+!/tools/release.py
 
 # CTest, installed-library example and user documentation
 !/test/
@@ -61,6 +64,10 @@
 !/docs/
 !/docs/design.md
 !/docs/hardware.md
+!/docs/wiring.md
+!/docs/obstacle.md
+!/docs/performance.md
+!/docs/release.md
 !/docs/lab.md
 
 # Local overrides and backups may share a source extension.

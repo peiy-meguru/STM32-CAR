@@ -12,6 +12,9 @@ applied_right left_en_pwm right_en_pwm gpioa_levels gpiod_levels left_state righ
 pwm_tick storage_latency_ms timestamp_tick_10ms sensor_timestamp_tick_10ms
 speed_limit_permille speed_stage session_id fault_code""".split()
 STEP, MOTION = 0xA4, 0xA5
+STEP_ADAPTED, MOTION_ADAPTED = 0xA7, 0xA6
+STEP_TAGS = {STEP, STEP_ADAPTED}
+MOTION_TAGS = {MOTION, MOTION_ADAPTED}
 SEAL = struct.pack("<I", 0xA55AA55A)
 HEADER = struct.pack("<IHHI", 0x454C4F47, 1, 80, 1 << 20)
 
@@ -36,11 +39,11 @@ def decode(data, source="flash"):
         r.update(run_start=0, step_id=0, step_phase=0, step_ms=0,
                  black_count=r["black_mask"].bit_count(), valid=r["flags"] & 1,
                  detected=int(bool(r["black_mask"])), io_ok=(r["flags"] >> 4) & 1)
-        if r["format_tag"] == STEP:
+        if r["format_tag"] in STEP_TAGS:
             r.update(run_start=r["uncertain_duration_ms"], step_id=r["control_cycle"],
                      step_phase=r["obstacle_state"], step_ms=r["lost_duration_ms"],
                      obstacle_state=0, lost_duration_ms=0, uncertain_duration_ms=0)
-        elif r["format_tag"] != MOTION:
+        elif r["format_tag"] not in MOTION_TAGS:
             count, valid, detected, ok = data[offset + 20:offset + 24]
             r.update(format_tag=0, obstacle_state=0, ultrasonic_distance_mm=0,
                      black_count=count, valid=valid, detected=detected, io_ok=ok)
@@ -57,8 +60,9 @@ def cell(key, value):
     token = value.strip().lower()
     if token in ("true", "false"):
         return int(token == "true")
-    if key == "format_tag" and token in ("a4", "a5", "step"):
-        return MOTION if token == "a5" else STEP
+    if key == "format_tag" and token in ("a4", "a5", "a6", "a7", "step", "motion"):
+        return {"a4": STEP, "step": STEP, "a5": MOTION, "motion": MOTION,
+                "a6": MOTION_ADAPTED, "a7": STEP_ADAPTED}[token]
     try:
         return int(token, 16 if token.startswith("0x") else 10)
     except ValueError:
@@ -75,7 +79,7 @@ def load(path, source="flash"):
             if None in raw:
                 raise ValueError("CSV row is wider than its header")
             row = {k.lower(): cell(k.lower(), v) for k, v in raw.items() if v}
-            if row.get("format_tag") == STEP:
+            if row.get("format_tag") in STEP_TAGS:
                 for key, alias in (("step_id", "control_cycle"), ("run_start", "uncertain_duration_ms"),
                                    ("step_ms", "lost_duration_ms"), ("step_phase", "obstacle_state")):
                     if key not in row and alias in row:

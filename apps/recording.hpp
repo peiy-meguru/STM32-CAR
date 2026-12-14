@@ -86,7 +86,7 @@ class Recorder {
             in.pressed = false;
         }
     }
-    void sample(const DisplayData &d, Phase previous, uint32_t tick) {
+    void sample(const DisplayData &d, Phase previous, uint32_t tick, TrailMotorOutput output) {
         if (!d.motion.active() && previous != Phase::Brake)
             return;
         if (previous == Phase::Idle) {
@@ -100,12 +100,17 @@ class Recorder {
         if (++seq_ == 0)
             seq_ = 1;
         auto pins = levels();
+        row.tag = MOTION_ADAPTED_RECORD_TAG;
+        row.left_en = output.left_enable;
+        row.right_en = output.right_enable;
+        row.left_state = (output.directions >> 2) & 3u;
+        row.right_state = output.directions & 3u;
         row.port_a = pins.a;
         row.port_d = pins.d;
         row.pwm = pins.pwm;
         row.latency = latency_;
         if (step_) {
-            row.tag = 0xa4;
+            row.tag = STEP_ADAPTED_RECORD_TAG;
             row.phase = d.motion.phase == Phase::Run ? 1 : d.motion.phase == Phase::Brake ? 2 : 3;
             row.cycle = step_id_;
             row.lost_ms = (tick - start_) * 10;

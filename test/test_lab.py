@@ -26,8 +26,10 @@ class Interchange(unittest.TestCase):
         step, motion = analysis.runs(self.rows)
         self.assertEqual([r["step_phase"] for r in step], [1]*12 + [2]*12 + [3])
         self.assertEqual(step[-1]["step_ms"], 240)
-        self.assertEqual(step[0]["error_milli"], -244)
+        self.assertEqual(step[0]["error_milli"], -245)
         self.assertEqual(motion[0]["pwm_tick"], 33)
+        self.assertEqual({row["format_tag"] for row in step}, {codec.STEP_ADAPTED})
+        self.assertEqual({row["format_tag"] for row in motion}, {codec.MOTION_ADAPTED})
         for summary in analysis.report(self.rows, 10)["runs"]:
             self.assertEqual(summary["drive_mismatch"], 0)
             self.assertTrue(summary["stopped"])
@@ -56,11 +58,25 @@ class Interchange(unittest.TestCase):
                 rows.append(dict(base, session_id=session, sequence=i+1,
                                  timestamp_tick_10ms=i, sensor_timestamp_tick_10ms=i))
             rows[-1].update(applied_left=0, applied_right=0, gpioa_levels=0,
-                            gpiod_levels=0, left_en_pwm=0, right_en_pwm=0, obstacle_state=0)
+                            gpiod_levels=0, left_en_pwm=0, right_en_pwm=0,
+                            left_state=0, right_state=0, obstacle_state=0)
         self.assertTrue(analysis.report(rows)["ready_for_manual_review"])
         self.assertFalse(analysis.report(rows[:-1])["ready_for_manual_review"])
         rows[7]["gpioa_levels"] = 2
         self.assertFalse(analysis.report(rows)["ready_for_manual_review"])
+
+    def test_adapter_confirmed_drive_and_legacy_tags(self):
+        row = dict(self.rows[25], format_tag=codec.MOTION_ADAPTED, flags=17,
+                   applied_left=1000, applied_right=1000, left_en_pwm=800,
+                   right_en_pwm=1000, left_state=2, right_state=1,
+                   gpioa_levels=1, gpiod_levels=1)
+        self.assertTrue(analysis.consistent_drive(row))
+        self.assertFalse(analysis.consistent_drive(dict(row, gpioa_levels=2)))
+        legacy = dict(row, format_tag=codec.MOTION, left_en_pwm=1000)
+        self.assertTrue(analysis.consistent_drive(legacy))
+        self.assertFalse(analysis.consistent_drive(dict(legacy, left_en_pwm=800)))
+        self.assertEqual(codec.cell("format_tag", "A6"), codec.MOTION_ADAPTED)
+        self.assertEqual(codec.cell("format_tag", "A7"), codec.STEP_ADAPTED)
 
     def test_torn_slots(self):
         ram = self.data[80:156] + bytes(76) + self.data[:76]

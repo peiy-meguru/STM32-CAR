@@ -1,44 +1,50 @@
 #pragma once
+#include <array>
 #include <cstdint>
 
 namespace trail {
+// Largest distance accepted by shared APIs; this is a numeric guard, not a sensor range.
+constexpr int MAX_LOGICAL_RANGE_MM = 1'000'000;
 struct Drive {
     int left = 0, right = 0; // Signed permille, positive is physical forward.
     bool brake = false;
     static Drive hold() { return {0, 0, true}; }
     Drive limited(int peak) const;
 };
-struct Bridge {
-    uint8_t pins; // IN1..IN4 in bits 0..3
-    uint16_t en1, en2;
-    bool enabled(unsigned channel, unsigned phase) const;
-};
-Bridge encode(Drive drive);
-
 class Button {
-    uint32_t changed_ = 0;
+    uint32_t debounce_ms_, changed_ = 0;
     // Treat an unknown power-up level as held. Require a stable release before
     // accepting a launch or a destructive log confirmation.
     bool raw_ = true, stable_ = true;
 
   public:
+    explicit Button(uint32_t debounce_ms) : debounce_ms_(debounce_ms) {}
     bool press(uint32_t now_ms, bool high);
     bool down() const { return stable_; }
 };
 
+// Normalized logical probe locations supplied by a board or virtual vehicle.
+struct LineGeometry {
+    std::array<int16_t, 4> positions{};
+    bool valid() const;
+};
 // Bits 0..3 run left to right. A valid white reading is distinct from a failed read.
 struct Line {
     uint8_t raw = 0, black = 0;
     bool valid = false;
-    int position() const; // normalized, -1000 at the far left
+    int location = 0;
+    int position() const { return location; }
     bool centered() const { return valid && (black == 2 || black == 4 || black == 6); }
 };
 class Reflectance {
+    LineGeometry geometry_{};
     uint8_t prior_ = 0, older_ = 0, samples_ = 0;
 
   public:
-    // A set polarity bit means high = black. With voting, wait for three good samples.
-    Line sample(uint8_t bits, bool ok = true, uint8_t high_mask = 15, bool filter = true);
+    explicit Reflectance(LineGeometry geometry) : geometry_(geometry) {}
+    // Input is already canonicalized: one means that the logical probe sees black.
+    // With voting, wait for three good samples.
+    Line sample(uint8_t black_bits, bool ok = true, bool filter = true);
 };
 
 // Millimetres. Advance serial once per accepted echo, never once per control tick.
@@ -48,14 +54,15 @@ struct Range {
     bool fresh = false;
     int nearest() const;
 };
-class Echo {
-    uint32_t last_ms_ = 0, serial_ = 0;
+class RangeFilter {
+    uint32_t freshness_ms_, last_ms_ = 0, serial_ = 0;
     int values_[3] = {};
     unsigned count_ = 0, index_ = 0;
 
   public:
-    unsigned timeouts = 0, rejected = 0;
-    bool pulse(uint32_t now_ms, uint32_t width_us);
+    // Accept normalized millimetres only; pulse timing and conversion belong to the board adapter.
+    explicit RangeFilter(uint32_t freshness_ms) : freshness_ms_(freshness_ms) {}
+    bool sample(uint32_t now_ms, bool valid, int millimeters);
     Range read(uint32_t now_ms) const;
 };
 

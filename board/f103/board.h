@@ -1,4 +1,5 @@
 #pragma once
+#include "wiring.h"
 #include <stdbool.h>
 #include <stdint.h>
 #ifdef __cplusplus
@@ -16,6 +17,7 @@ typedef struct {
     uint32_t us;
     bool high;
 } Edge;
+/* Electrical output snapshot for diagnostics and recording; never fed to control. */
 typedef struct {
     uint8_t a, d, pwm;
 } Levels;
@@ -23,11 +25,13 @@ bool board_start(bool drive, bool reflect, bool echo, bool remote);
 uint32_t millis(void);
 uint32_t micros(void);
 bool key_down(void);
-uint8_t sensors(void);
-void wheels(uint8_t pins, uint16_t en1, uint16_t en2);
+uint8_t sensors(void); // Canonical black mask, bit zero at the logical left edge.
+/* Signed permille requests are logical; the F103 adapter owns all pin mapping. */
+TrailMotorOutput wheels(int16_t left, int16_t right, bool brake);
 Levels levels(void);
 bool pop_edge(Edge *edge);
-bool ping(uint32_t *width);
+/* Return a validated logical distance in millimetres; raw pulse timing stays in the adapter. */
+bool range_mm(uint32_t *millimeters);
 bool panel_start(unsigned orientation);
 void backlight(void);
 void pixels(unsigned x, unsigned y, unsigned w, unsigned h, uint16_t rgb);

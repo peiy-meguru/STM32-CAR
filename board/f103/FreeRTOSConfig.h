@@ -1,4 +1,5 @@
 #pragma once
+#include "settings.h"
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -12,7 +13,7 @@ void kernel_assert_failed(void);
 
 // Follow the clock actually selected by board_start, including its HSI fallback.
 #define configCPU_CLOCK_HZ SystemCoreClock
-#define configTICK_RATE_HZ 1000U
+#define configTICK_RATE_HZ TRAIL_F103_RTOS_TICK_HZ
 #define configTICK_TYPE_WIDTH_IN_BITS TICK_TYPE_WIDTH_32_BITS
 #define configUSE_PREEMPTION 1
 #define configUSE_TIME_SLICING 0

@@ -29,7 +29,7 @@ uint8_t sensors() {
 bool key_down() {
     return samples >= 5 && samples < 10;
 }
-bool ping(uint32_t *width) {
+bool range_mm(uint32_t *millimeters) {
     ++samples;
     if (samples == 15) {
         CHECK(moved && !stopped);
@@ -45,16 +45,17 @@ bool ping(uint32_t *width) {
         // The real application never leaves its scheduler.
         std::_Exit(EXIT_SUCCESS);
     }
-    *width = 3480;
+    *millimeters = 600;
     return true;
 }
-void wheels(uint8_t, uint16_t right, uint16_t left) {
-    if (right || left) {
-        CHECK(!stopped && right && left);
+TrailMotorOutput wheels(int16_t left, int16_t right, bool brake) {
+    if (left || right || brake) {
+        CHECK(!stopped && left && right);
         moved = true;
     } else if (moved) {
         stopped = true;
     }
+    return {};
 }
 Levels levels() {
     if (stopped && diagnostics.status == 4)

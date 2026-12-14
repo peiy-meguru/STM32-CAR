@@ -1,6 +1,8 @@
 #include "trail/signals.hpp"
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
+#include <limits>
 
 namespace trail {
 Drive Drive::limited(int peak) const {
@@ -14,77 +16,68 @@ Drive Drive::limited(int peak) const {
         return *this;
     return {int(int64_t(left) * peak / scale), int(int64_t(right) * peak / scale)};
 }
-Bridge encode(Drive drive) {
-    if (drive.brake)
-        return {0, 1000, 1000};
-    int l = std::clamp(drive.left, -1000, 1000), r = std::clamp(drive.right, -1000, 1000);
-    int direction = (r > 0 ? 1 : r < 0 ? 2 : 0) | (l > 0 ? 8 : l < 0 ? 4 : 0);
-    return {uint8_t(direction), uint16_t(std::abs(r)), uint16_t(std::abs(l))};
-}
-bool Bridge::enabled(unsigned channel, unsigned phase) const {
-    return phase < 100 && phase * 10 < (channel == 1 ? en1 : channel == 2 ? en2 : 0);
-}
 bool Button::press(uint32_t now, bool high) {
     if (raw_ != high) {
         raw_ = high;
         changed_ = now;
     }
-    if (stable_ == raw_ || now - changed_ < 30)
+    if (stable_ == raw_ || now - changed_ < debounce_ms_)
         return false;
     stable_ = raw_;
     return stable_;
 }
-int Line::position() const {
-    constexpr int MM[] = {-49, -12, 12, 49};
-    int total = 0, n = 0;
-    for (int i = 0; i < 4; ++i)
-        if (black & (1 << i)) {
-            total += MM[i];
-            ++n;
-        }
-    return n ? total * 1000 / (49 * n) : 0;
+bool LineGeometry::valid() const {
+    if (positions.front() != -1000 || positions.back() != 1000)
+        return false;
+    for (size_t i = 1; i < positions.size(); ++i)
+        if (positions[i] <= positions[i - 1] || positions[i] > 1000 || positions[i] < -1000)
+            return false;
+    return true;
 }
-Line Reflectance::sample(uint8_t bits, bool ok, uint8_t high_mask, bool filter) {
-    if (!ok) {
+Line Reflectance::sample(uint8_t bits, bool ok, bool filter) {
+    bits &= 15;
+    if (!ok || !geometry_.valid()) {
         samples_ = 0;
-        return {bits, 0, false};
+        return {bits, 0, false, 0};
     }
-    uint8_t active = ~(bits ^ high_mask) & 15;
-    uint8_t majority = (older_ & prior_) | (active & (older_ | prior_));
+    uint8_t majority = (older_ & prior_) | (bits & (older_ | prior_));
     older_ = prior_;
-    prior_ = active;
+    prior_ = bits;
     if (samples_ < 3)
         ++samples_;
-    return {bits, filter ? majority : active, !filter || samples_ == 3};
+    const uint8_t black = filter ? majority : bits;
+    int total = 0, count = 0;
+    for (size_t i = 0; i < geometry_.positions.size(); ++i) {
+        if (black & (1u << i)) {
+            total += geometry_.positions[i];
+            ++count;
+        }
+    }
+    return {bits, black, !filter || samples_ == 3, count ? total / count : 0};
 }
 int Range::nearest() const {
     return fresh ? std::min(raw, median) : 0;
 }
-bool Echo::pulse(uint32_t now, uint32_t width) {
-    if (!width) {
-        ++timeouts;
+bool RangeFilter::sample(uint32_t now, bool valid, int millimeters) {
+    if (!valid || millimeters < 0)
         return false;
-    }
-    if (width < 116 || width > 23200) {
-        ++rejected;
-        return false;
-    }
-    if (now - last_ms_ > 300)
+    if (now - last_ms_ > freshness_ms_)
         count_ = 0;
-    values_[index_] = int((width * 10 + 29) / 58);
+    values_[index_] = millimeters;
     index_ = (index_ + 1) % 3;
     count_ = std::min(3u, count_ + 1);
     last_ms_ = now;
     ++serial_;
     return true;
 }
-Range Echo::read(uint32_t now) const {
+Range RangeFilter::read(uint32_t now) const {
     int latest = values_[(index_ + 2) % 3], filtered = latest;
     if (count_ == 3) {
         int a = values_[0], b = values_[1];
         filtered = std::clamp(values_[2], std::min(a, b), std::max(a, b));
     }
-    return {serial_, latest, filtered, count_ != 0 && now - last_ms_ <= 300};
+    return {serial_, latest, filtered,
+            freshness_ms_ && count_ != 0 && now - last_ms_ <= freshness_ms_};
 }
 const char *Key::label() const {
     static constexpr struct {

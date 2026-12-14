@@ -1,8 +1,8 @@
 #include "board.h"
 #include "pins.h"
-// Adjacent halfword addresses straddle the RS address-line transition.
-#define COMMAND (*(volatile uint16_t *)0x6c0007feUL)
-#define DATA (*(volatile uint16_t *)0x6c000800UL)
+// The profile owns the FSMC address-line mapping; the driver owns controller commands.
+#define COMMAND (*(volatile uint16_t *)TRAIL_F103_PROFILE.panel_command_address)
+#define DATA (*(volatile uint16_t *)TRAIL_F103_PROFILE.panel_data_address)
 static unsigned width, height;
 static uint16_t probe(unsigned cmd, unsigned index) {
     COMMAND = cmd;
@@ -15,16 +15,19 @@ static void set(unsigned reg, unsigned value) {
     DATA = value;
 }
 bool panel_start(unsigned orientation) {
-    GPIOB->BRR = 1;
-    pins(GPIOB, 1, GPIO_MODE_OUTPUT_PP, GPIO_NOPULL);
+    pin_write(TRAIL_F103_PROFILE.panel_backlight,
+              trail_wiring_output_level(TRAIL_F103_PROFILE.panel_backlight_active_high, false));
+    pins(TRAIL_F103_PROFILE.panel_backlight.port, TRAIL_F103_PROFILE.panel_backlight.pin,
+         GPIO_MODE_OUTPUT_PP, GPIO_NOPULL);
     __HAL_RCC_FSMC_CLK_ENABLE();
-    pins(GPIOD, 0xc733, GPIO_MODE_AF_PP, GPIO_NOPULL);
-    pins(GPIOE, 0xff80, GPIO_MODE_AF_PP, GPIO_NOPULL);
-    pins(GPIOG, 0x1001, GPIO_MODE_AF_PP, GPIO_NOPULL);
-    // Bank 1 / NE4 uses the fourth pair of control and timing registers.
-    FSMC_Bank1->BTCR[6] = 0;
-    FSMC_Bank1->BTCR[7] = 4 | (15 << 8);
-    FSMC_Bank1->BTCR[6] = (1 << 12) | (1 << 4) | 1;
+    for (unsigned i = 0; i < 3; ++i)
+        pins(TRAIL_F103_PROFILE.panel_bus[i].port, TRAIL_F103_PROFILE.panel_bus[i].pins,
+             GPIO_MODE_AF_PP, GPIO_NOPULL);
+    // The timing bank and access windows are board-profile data; controller setup stays here.
+    unsigned timing = TRAIL_F103_PROFILE.panel_fsmc_timing_index;
+    FSMC_Bank1->BTCR[timing] = 0;
+    FSMC_Bank1->BTCR[timing + 1] = TRAIL_F103_PROFILE.panel_fsmc_btr;
+    FSMC_Bank1->BTCR[timing] = TRAIL_F103_PROFILE.panel_fsmc_bcr;
     HAL_Delay(125);
     uint16_t id = probe(0xd3, 0), alternate = probe(4, 4);
     if (id != 0x9341 && id != 0x7789)
@@ -55,15 +58,16 @@ bool panel_start(unsigned orientation) {
     const unsigned mirror[] = {0x40, 0x20, 0x80, 0xe0};
     set(0x36, mirror[orientation % 4] | 8);
     set(0x3a, 0x55);
-    width = orientation % 2 ? 320 : 240;
-    height = 560 - width;
+    width = orientation % 2 ? TRAIL_F103_PROFILE.panel_height : TRAIL_F103_PROFILE.panel_width;
+    height = orientation % 2 ? TRAIL_F103_PROFILE.panel_width : TRAIL_F103_PROFILE.panel_height;
     COMMAND = 0x29;
     HAL_Delay(20);
     pixels(0, 0, width, height, 0);
     return true;
 }
 void backlight(void) {
-    GPIOB->BSRR = 1;
+    pin_write(TRAIL_F103_PROFILE.panel_backlight,
+              trail_wiring_output_level(TRAIL_F103_PROFILE.panel_backlight_active_high, true));
 }
 static void bounds(unsigned reg, unsigned start, unsigned length) {
     unsigned end = start + length - 1;

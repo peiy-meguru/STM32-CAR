@@ -1,42 +1,56 @@
 #include "trail/signals.hpp"
 #include "check.hpp"
+#include <algorithm>
+#include <cstdlib>
 #include <cstring>
 using namespace trail;
 int main() {
     for (int i = -1000; i <= 1000; ++i) {
-        auto output = encode({i, -i});
-        CHECK(output.pins == (i > 0 ? 10 : i < 0 ? 5 : 0));
-        int active = 0;
-        for (unsigned p = 0; p < 100; ++p)
-            active += output.enabled(1, p);
-        CHECK(active == (std::abs(i) + 9) / 10);
+        auto output = Drive{i, -i}.limited(700);
+        CHECK(std::max(std::abs(output.left), std::abs(output.right)) <= 700);
+        CHECK((i == 0) || (output.left == -output.right));
     }
-    CHECK(encode({500, 1000}).pins == 9);
-    CHECK(encode(Drive::hold()).en1 == 1000 && encode({}).en1 == 0);
-    CHECK((Drive{2000, -1000}.limited(500).right == -250));
-    Button b;
+    CHECK(Drive::hold().brake && !Drive{}.brake);
+    auto limited = Drive{2000, -1000}.limited(500);
+    CHECK(limited.left == 500 && limited.right == -250);
+    Button b{30};
     // Holding the key through reset must not create a start edge. A short
     // bounce near release must not arm it either.
     CHECK(!b.press(0, true) && !b.press(3000, true));
     CHECK(!b.press(3010, false) && !b.press(3030, true) && !b.press(3090, true));
     CHECK(!b.press(3100, false) && !b.press(3130, false) && !b.down());
     CHECK(!b.press(0xfffffff0, true) && b.press(14, true) && !b.press(100, true));
-    for (int i = 0; i < 16; ++i)
-        for (int m = 0; m < 16; ++m) {
-            Reflectance s;
-            CHECK(!s.sample(i, true, m).valid);
-            s.sample(15 - i, true, m);
-            auto v = s.sample(i, true, m);
-            CHECK(v.valid && v.raw == i && v.black == (15 ^ (i ^ m)));
-            CHECK(!s.sample(0, false).valid && !s.sample(i).valid);
-        }
-    Echo e;
-    CHECK(!e.read(0).fresh && !e.pulse(0, 70));
-    e.pulse(100, 5800);
-    e.pulse(200, 5800);
-    e.pulse(300, 580);
-    CHECK(e.read(300).nearest() == 100 && e.read(300).median == 1000);
-    CHECK(e.read(601).nearest() == 0 && !e.pulse(602, 0));
+    LineGeometry geometry{{-1000, -250, 250, 1000}};
+    CHECK(geometry.valid());
+    LineGeometry invalid_geometry{{-1000, 100, 50, 1000}};
+    CHECK(!invalid_geometry.valid());
+    for (int mask = 0; mask < 16; ++mask) {
+        Reflectance sensor(geometry);
+        Line sample = sensor.sample(mask, true, false);
+        CHECK(sample.valid && sample.raw == mask && sample.black == mask);
+        int total = 0, count = 0;
+        for (int i = 0; i < 4; ++i)
+            if (mask & (1 << i)) {
+                total += geometry.positions[i];
+                ++count;
+            }
+        CHECK(sample.position() == (count ? total / count : 0));
+        CHECK(!sensor.sample(mask, false).valid);
+    }
+    Reflectance voted(geometry);
+    CHECK(!voted.sample(2).valid && !voted.sample(2).valid);
+    Line voted_sample = voted.sample(6);
+    CHECK(voted_sample.valid && voted_sample.black == 2);
+    CHECK(!voted.sample(6, false).valid && !voted.sample(6).valid);
+    RangeFilter ranges{300};
+    CHECK(!ranges.read(0).fresh && !ranges.sample(0, false, 0));
+    CHECK(ranges.sample(100, true, 1000));
+    CHECK(ranges.sample(200, true, 1000));
+    CHECK(ranges.sample(300, true, 100));
+    CHECK(ranges.read(300).nearest() == 100 && ranges.read(300).median == 1000);
+    CHECK(ranges.read(601).nearest() == 0 && !ranges.read(601).fresh);
+    CHECK(!ranges.sample(602, true, -1));
+    CHECK(ranges.sample(700, true, 0) && ranges.read(700).nearest() == 0);
     Nec n;
     Key key;
     uint32_t t = 0xfffffff0;

@@ -1,17 +1,20 @@
 #pragma once
 #include "board.h"
 #include "trail/navigation.hpp"
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace trail {
 struct DisplayData {
     Input input{};
     Motion motion{};
+    TrailMotorOutput motor_output{}; // Adapter-confirmed output, for diagnostics only.
     Feedback feedback{};
     Key key{};
     const char *message = "READY";
-    bool near = false;
+    bool is_near = false;
     unsigned dropped = 0;
 };
 class Screen {
@@ -68,7 +71,6 @@ class Screen {
         auto f = d.feedback;
         auto in = d.input;
         auto io = levels();
-        auto b = encode(m.applied);
         line(0, "%s %s", name(m.phase), d.message);
         if (mode == Mode::Remote) {
             line(1, "KEY %s", diagnostics.keys ? d.key.label() : "WAIT");
@@ -84,15 +86,16 @@ class Screen {
             unsigned duration = mode == Mode::Straight ? STRAIGHT_MS : RATIO_MS;
             line(1, "T %u.%02uS P %u%%", seconds, hundredths, m.cruise_ms * 100 / duration);
         } else if (mode == Mode::Ramp)
-            line(1, "T %u.%02uS PWM %u%%", seconds, hundredths, unsigned(b.en1) / 10);
+            line(1, "T %u.%02uS CMD %u%%", seconds, hundredths,
+                 unsigned(std::max(std::abs(m.applied.left), std::abs(m.applied.right))) / 10);
         else if (moves(mode))
             line(1, "T %u.%02uS", seconds, hundredths);
         else
             line(1, "%s", mode == Mode::Sonar ? "ULTRASOUND" : "REFLECTANCE");
         line(2, "REQ %d %d", m.request.left, m.request.right);
         line(3, "OUT %d %d", m.applied.left, m.applied.right);
-        line(4, "EN %u %u IN %X%X", unsigned(b.en2), unsigned(b.en1), unsigned(io.a),
-             unsigned(io.d));
+        line(4, "IO%X%X EN%u/%u", unsigned(io.a), unsigned(io.d),
+             unsigned(d.motor_output.right_enable), unsigned(d.motor_output.left_enable));
         line(5, "FAULT %04X LOG %u", unsigned(m.fault), unsigned(diagnostics.log_count));
         if (tracks(mode) || mode == Mode::Infrared) {
             line(6, "RAW %X BLACK %X %s", unsigned(in.line.raw), unsigned(in.line.black),
@@ -120,7 +123,7 @@ class Screen {
             line(8, "DIST %d MM %s", in.range.nearest(), in.range.fresh ? "OK" : "STALE");
             line(9, "RAW %d MED %d", in.range.raw, in.range.median);
             unsigned bar = m.phase >= Phase::Stop && m.phase < Phase::Fault ? RED
-                           : d.near                                         ? YELLOW
+                           : d.is_near                                      ? YELLOW
                                                                             : GRAY;
             if (bar != old_bar_)
                 pixels(0, height_ - 10, width_, 10, bar);

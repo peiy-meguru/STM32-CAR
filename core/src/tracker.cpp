@@ -4,8 +4,7 @@
 namespace trail {
 bool Tuning::valid() const {
     return kp >= 0 && kp <= 8192 && ki >= 0 && ki <= 8192 && kd >= 0 && kd <= 1024 && peak >= 300 &&
-           peak <= 1000 && trim >= -250 && trim <= 250 && left_scale >= 100 && left_scale <= 1000 &&
-           right_scale >= 100 && right_scale <= 1000;
+           peak <= 1000 && trim >= -250 && trim <= 250;
 }
 int Tracker::estimate(Line line, const Tuning &cfg) {
     auto &s = state_;

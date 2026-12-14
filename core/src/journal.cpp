@@ -7,7 +7,6 @@ namespace trail {
 Record snapshot(const Motion &m, const Input &in, const Feedback &f, uint32_t seq, uint32_t tick,
                 uint8_t session) {
     Record r{};
-    auto bridge = encode(m.applied);
     auto state = [&](int pwm) { return m.applied.brake ? 3 : pwm > 0 ? 1 : pwm < 0 ? 2 : 4; };
     r.commit = r.sequence = seq;
     r.cycle = r.sample = tick;
@@ -16,7 +15,7 @@ Record snapshot(const Motion &m, const Input &in, const Feedback &f, uint32_t se
     r.pattern = !in.line.valid ? 0 : !r.black ? 1 : in.line.centered() ? 2 : f.uncertain_ms ? 4 : 3;
     r.flags = in.line.valid | (m.applied.brake << 1) | ((f.lost_ms != 0) << 2) |
               (f.saturated << 3) | 16 | ((m.fault != Fault::None) << 5) | (in.range.fresh << 7);
-    r.tag = 0xa5;
+    r.tag = MOTION_RECORD_TAG;
     r.phase = uint8_t(m.phase);
     r.mm = in.range.nearest();
     r.lost_ms = f.lost_ms;
@@ -31,10 +30,11 @@ Record snapshot(const Motion &m, const Input &in, const Feedback &f, uint32_t se
     r.right = m.request.right;
     r.output_left = m.applied.left;
     r.output_right = m.applied.right;
-    r.left_en = bridge.en2;
-    r.right_en = bridge.en1;
-    r.port_a = bridge.pins & 7;
-    r.port_d = bridge.pins >> 3;
+    r.left_en = uint16_t(std::abs(int(m.applied.left)));
+    r.right_en = uint16_t(std::abs(int(m.applied.right)));
+    // This core snapshot contains logical history only. The application recorder
+    // replaces these diagnostics with the adapter result before publishing a row.
+    r.port_a = r.port_d = 0;
     r.left_state = state(r.output_left);
     r.right_state = state(r.output_right);
     r.tick = r.sample_tick = tick;

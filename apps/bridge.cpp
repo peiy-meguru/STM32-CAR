@@ -10,25 +10,31 @@ using namespace trail;
 namespace {
 struct Experiment {
     Mission mission;
-    Reflectance sensors{};
-    bool first = true;
+    Reflectance sensors;
+    uint32_t now_ms = 0, range_serial = 0, range_updated_ms = 0;
+    int range_mm = 0;
+    bool first = true, has_range = false;
+    uint32_t range_freshness_ms;
+
+    Experiment(Mission control, LineGeometry geometry, uint32_t freshness_ms)
+        : mission(control), sensors(geometry), range_freshness_ms(freshness_ms) {}
 };
-} // namespace
-TRAIL_API Experiment *trail_create(const int *v, int count, int mode) {
-    if (!v || count != 11 || mode < 0 || mode > 2)
+Experiment *create(const int *v, int count, int mode, Course course, const int16_t *positions,
+                   int range_freshness_ms) {
+    if (!v || !positions || count != 8 || mode < 0 || mode > 3 || range_freshness_ms < 1 ||
+        range_freshness_ms > 60000)
         return nullptr;
-    Tuning cfg{v[0],       v[1],       v[2],       v[3], v[4], bool(v[5]),
-               bool(v[6]), bool(v[7]), bool(v[8]), v[9], v[10]};
-    if (!cfg.valid())
+    Tuning cfg{v[0], v[1], v[2], v[3], v[4], bool(v[5]), bool(v[6]), bool(v[7])};
+    LineGeometry geometry{{positions[0], positions[1], positions[2], positions[3]}};
+    if (!cfg.valid() || !course.valid() || !geometry.valid())
         return nullptr;
-    constexpr Mode modes[] = {Mode::Follow, Mode::Step, Mode::Repeat};
-    return new (std::nothrow) Experiment{Mission(modes[mode], cfg)};
+    constexpr Mode modes[] = {Mode::Follow, Mode::Step, Mode::Repeat, Mode::Avoid};
+    return new (std::nothrow)
+        Experiment(Mission(modes[mode], cfg, course), geometry, uint32_t(range_freshness_ms));
 }
-TRAIL_API void trail_free(Experiment *ctx) {
-    delete ctx;
-}
-TRAIL_API bool trail_tick(Experiment *ctx, int mask, bool press, int *out, int count) {
-    if (!ctx || !out || count != 9 || mask < 0 || mask > 15)
+bool tick(Experiment *ctx, int mask, bool press, int range_mm, int *out, int count) {
+    if (!ctx || !out || count != 9 || mask < 0 || mask > 15 || range_mm < -1 ||
+        range_mm > MAX_LOGICAL_RANGE_MM)
         return false;
     if (ctx->first) {
         // A stationary vehicle already has a full debounce window at launch.
@@ -37,6 +43,17 @@ TRAIL_API bool trail_tick(Experiment *ctx, int mask, bool press, int *out, int c
         ctx->first = false;
     }
     Input in{ctx->sensors.sample(mask)};
+    // The lab boundary uses logical millimetres; echo timing and conversion stay
+    // inside the board adapter. -1 means no new sensor sample this control tick.
+    if (range_mm >= 0) {
+        ctx->range_mm = range_mm;
+        ctx->range_updated_ms = ctx->now_ms;
+        ctx->range_serial++;
+        ctx->has_range = true;
+    }
+    in.range = {ctx->range_serial, ctx->range_mm, ctx->range_mm,
+                ctx->has_range && ctx->now_ms - ctx->range_updated_ms <= ctx->range_freshness_ms};
+    ctx->now_ms += 10;
     in.pressed = press;
     auto m = ctx->mission.tick(in);
     auto &f = ctx->mission.feedback();
@@ -50,4 +67,28 @@ TRAIL_API bool trail_tick(Experiment *ctx, int mask, bool press, int *out, int c
     out[7] = f.steering;
     out[8] = f.saturated;
     return true;
+}
+} // namespace
+TRAIL_API Experiment *trail_create(const int *v, int count, int mode, const int16_t *positions,
+                                   int range_freshness_ms) {
+    return mode == 3 ? nullptr : create(v, count, mode, {}, positions, range_freshness_ms);
+}
+TRAIL_API Experiment *trail_create_avoid(const int *v, int count, int side, int turn_ms,
+                                         int offset_ms, const int16_t *positions,
+                                         int range_freshness_ms) {
+    Course course;
+    course.side = side;
+    course.turn_ms = turn_ms;
+    course.offset_ms = offset_ms;
+    return create(v, count, 3, course, positions, range_freshness_ms);
+}
+TRAIL_API void trail_free(Experiment *ctx) {
+    delete ctx;
+}
+TRAIL_API bool trail_tick(Experiment *ctx, int mask, bool press, int *out, int count) {
+    return tick(ctx, mask, press, -1, out, count);
+}
+TRAIL_API bool trail_tick_range(Experiment *ctx, int mask, bool press, int range_mm, int *out,
+                                int count) {
+    return tick(ctx, mask, press, range_mm, out, count);
 }
