@@ -5,7 +5,7 @@
 先在干净的检出中完成主机测试和质量检查，再按阶段创建 Conventional Commit 与标签。发布包只从指向当前提交的标签生成：
 
 ```sh
-python tools/release.py --tag v0.12.0 --output ../dist/trail-v0.12.0.zip
+python tools/release.py --tag v0.12.1 --output ../dist/trail-v0.12.1.zip
 ```
 
 工具会拒绝未提交改动、标签不指向当前 HEAD、异常路径及固件二进制/密钥类文件；成功时输出版本、提交号、文件数、压缩包字节数和 SHA-256。目标文件必须不存在且位于仓库目录之外。保存哈希以便下载后核对。

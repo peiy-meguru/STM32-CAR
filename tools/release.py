@@ -73,6 +73,11 @@ def main():
 
     paths = tracked_paths(args.tag)
     prefix = f"trail-{args.tag}/"
+    expected_directories = {prefix}
+    for path in paths:
+        parts = PurePosixPath(path).parts[:-1]
+        for index in range(1, len(parts) + 1):
+            expected_directories.add(f"{prefix}{'/'.join(parts[:index])}/")
     try:
         with output.open("xb") as stream:
             subprocess.run(["git", "archive", "--format=zip", f"--prefix={prefix}", args.tag],
@@ -85,8 +90,14 @@ def main():
                     raise ValueError(f"unexpected archive root: {name}")
                 relative = name[len(prefix):]
                 mode = info.external_attr >> 16
-                if not relative or (mode & 0o170000) == 0o120000:
+                if info.is_dir():
+                    if name not in expected_directories:
+                        raise ValueError(f"unexpected archive directory: {name}")
+                    continue
+                if not relative or relative.endswith("/") or (mode & 0o170000) == 0o120000:
                     raise ValueError(f"unexpected archive entry: {name}")
+                if relative in actual:
+                    raise ValueError(f"duplicate archive entry: {name}")
                 actual.add(relative)
             if actual != set(paths):
                 raise ValueError("archive entries differ from the checked Git tag")
