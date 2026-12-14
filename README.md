@@ -2,7 +2,7 @@
 
 把四路红外的读数交给控制器，每 10 ms 得到一对有符号的轮命令。相同的 C++17 代码既能在桌面上跑合成赛道，也能由 STM32F103ZE 固件调用。记录和分析工具用于回答三个问题：探头看到了什么、控制器要求什么、驱动端实际输出了什么。
 
-[接口与状态机](docs/design.md) · [接线适配](docs/wiring.md) · [接线与验收](docs/hardware.md) · [日志与仿真](docs/lab.md) · [参与开发](CONTRIBUTING.md)
+[接口与状态机](docs/design.md) · [接线适配](docs/wiring.md) · [接线与验收](docs/hardware.md) · [日志与仿真](docs/lab.md) · [公开发布](docs/release.md) · [参与开发](CONTRIBUTING.md)
 
 ## 五分钟运行主机示例
 

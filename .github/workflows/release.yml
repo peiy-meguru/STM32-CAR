@@ -1,0 +1,21 @@
+name: Verify tagged source archive
+on:
+  push:
+    tags:
+      - 'v*'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test tagged source
+        run: |
+          cmake -S . -B build/host -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/host --parallel
+          ctest --test-dir build/host --output-on-failure
+      - name: Verify privacy-checked source package
+        run: python3 tools/release.py --tag "$GITHUB_REF_NAME" --output "$RUNNER_TEMP/trail-$GITHUB_REF_NAME.zip"

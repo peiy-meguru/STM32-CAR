@@ -1,10 +1,19 @@
-name: Host and installed library
-on: [push, pull_request]
+name: Host quality and portability
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '23 4 * * 1'
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: ubuntu-24.04
+  host:
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -12,29 +21,64 @@ jobs:
       - name: Build and test
         run: |
           cmake -S . -B build/host -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/host --parallel
-          ctest --test-dir build/host --output-on-failure
+          cmake --build build/host --config Release --parallel
+          ctest --test-dir build/host -C Release --output-on-failure
       - name: Exercise all sensor transitions
+        if: runner.os != 'Windows'
         run: PYTHONPATH=lab python3 -B -m trail_lab check --random 25
-      - name: Test a separate consumer
-        run: |
-          cmake --install build/host --prefix "$PWD/build/install"
-          cmake -S examples -B build/example -DCMAKE_PREFIX_PATH="$PWD/build/install"
-          cmake --build build/example
-          ctest --test-dir build/example --output-on-failure
-  scheduled:
+  quality:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Fetch optional dependencies outside the checkout
+      - name: Install static-analysis tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang-format cppcheck
+      - name: Check C and C++ formatting
+        run: git ls-files -z -- '*.c' '*.h' '*.cpp' '*.hpp' | xargs -0 -r clang-format --dry-run --Werror
+      - name: Check C and C++ sources
+        run: |
+          cppcheck --error-exitcode=1 --enable=warning,performance,portability --std=c++17 \
+            -I core/include -I apps -I board/f103 -I test \
+            --suppress=passedByValue:core/include/trail/signals.hpp \
+            --suppress=passedByValue:core/include/trail/navigation.hpp \
+            --suppress=passedByValue:core/src/journal.cpp \
+            --suppress=passedByValue:apps/recording.hpp \
+            core apps board/f103 test
+      - name: Compile-check Python sources
+        run: python3 -m compileall -q lab test tools
+  consumer:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install and test as a separate consumer
+        run: |
+          cmake -S . -B build/host -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/host --parallel
+          cmake --install build/host --prefix "$RUNNER_TEMP/trail-install"
+          cmake -S examples -B build/example -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/trail-install"
+          cmake --build build/example --parallel
+          ctest --test-dir build/example --output-on-failure
+  optional-kernel:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned optional dependencies outside the checkout
         run: |
           git clone --quiet --depth=1 --branch v1.1.13 https://github.com/boost-ext/sml.git "$RUNNER_TEMP/sml"
           git clone --quiet --depth=1 --branch V11.2.0 https://github.com/FreeRTOS/FreeRTOS-Kernel.git "$RUNNER_TEMP/kernel"
           test "$(git -C "$RUNNER_TEMP/sml" rev-parse HEAD)" = 8015e095dab82c03eb2277258645956bcd84cbcb
           test "$(git -C "$RUNNER_TEMP/kernel" rev-parse HEAD)" = 0adc196d4bd52a2d91102b525b0aafc1e14a2386
-      - name: Run the mission and scheduling tests with the POSIX port
+      - name: Test the optional state machine and scheduling ports
         run: |
           cmake -S . -B build/tasks -DCMAKE_BUILD_TYPE=Release \
             -DTRAIL_SML_INCLUDE="$RUNNER_TEMP/sml/include" -DTRAIL_FREERTOS="$RUNNER_TEMP/kernel"
