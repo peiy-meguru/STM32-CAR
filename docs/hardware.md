@@ -2,7 +2,7 @@
 
 ## 构建
 
-使用 CMake 3.20+、Ninja、GNU Arm Embedded（含 C++、nano 与 nosys）、PowerShell。外部 SDK 根目录可指向 STM32CubeF1 的 `Drivers` 上一级，或下列三个独立源码包的共同父目录。选择相互匹配的版本，保留厂商的授权文件。无需将 SDK 放入 Git。
+使用 CMake 3.20+、Ninja、GNU Arm Embedded（含 C++、nano 与 nosys）。Windows 使用 PowerShell，Linux 和 macOS 使用 Bash。外部 SDK 根目录可指向 STM32CubeF1 的 `Drivers` 上一级，或下列三个独立源码包的共同父目录。选择相互匹配的版本，保留厂商的授权文件。无需将 SDK 放入 Git。
 
 ```
 cmsis_5/CMSIS/Core/Include/
@@ -14,6 +14,12 @@ stm32f1xx-hal-driver/{Inc,Src}/
 # TRAIL_SDK、TRAIL_ARM_BIN 可用 -Sdk、-Toolchain 覆盖。工具在 PATH 时省略后者。
 ./build.ps1 -Target display
 ./build.ps1
+```
+
+```bash
+# 环境变量 TRAIL_SDK、TRAIL_ARM_BIN 可用 --sdk、--toolchain 覆盖。
+./build.sh --target display
+./build.sh
 ```
 
 ARM 与主机不要共用输出目录。默认固件在 `build/arm/board/f103`，含 ELF、BIN、HEX、MAP。链接器为栈预留至少 6 KiB。HSE 8 MHz 倍频至 72 MHz，失败时尝试 HSI 64 MHz。TIM5 计微秒，TIM2 每 50 µs 更新 100 级软件 PWM。主循环停止刷新超过 30 ms，定时器关闭使能。该措施依赖中断和 SysTick 正常运行。
@@ -33,6 +39,8 @@ ARM 与主机不要共用输出目录。默认固件在 `build/arm/board/f103`�
 ./build.ps1 -HostTests -SmlInclude $env:TRAIL_SML_INCLUDE -Kernel $env:TRAIL_FREERTOS
 ./build.ps1 -Target scheduled -SmlInclude $env:TRAIL_SML_INCLUDE -Kernel $env:TRAIL_FREERTOS
 ```
+
+Linux 和 macOS 将参数改为长选项：`./build.sh --host-tests --sml-include "$TRAIL_SML_INCLUDE"`、`./build.sh --target supervised --sml-include "$TRAIL_SML_INCLUDE"`。内核参数对应 `--kernel "$TRAIL_FREERTOS"`。两个脚本都会清空未提供的可选依赖缓存，并拒绝复用不匹配的 ARM 与主机输出目录。
 
 直接使用 CMake 时对应 `-DTRAIL_SML_INCLUDE=...` 和 `-DTRAIL_FREERTOS=...`。在 Windows（多核、MinGW）或 Linux 上，`scheduled` 测试使用桌面内核移植层和合成外设，主动阻塞 40 ms 验证停车与恢复后的锁定。该测试不测量板上实时性。切换依赖时建议使用不同的 `-Out`，以免误用旧镜像。
 
@@ -54,6 +62,6 @@ ARM 与主机不要共用输出目录。默认固件在 `build/arm/board/f103`�
 
 ## 台架次序
 
-先断电布线，检查供电和共地，架空车轮，先测 ST-Link 参考电压约 3.3 V。`./flash.ps1 -Image build/arm/board/f103/display.elf -MeasuredVolts $v -WheelsRaised` 中 `$v` 为实际测量值。烧录后检查可见输出和心跳。黑屏时按供电、插槽和复位、MCU 心跳、ID 原始字、地址和线序、时序、初始化参数的顺序排查。
+先断电布线，检查供电和共地，架空车轮，先测 ST-Link 参考电压约 3.3 V。PowerShell 使用 `./flash.ps1 -Image build/arm/board/f103/display.elf -MeasuredVolts $v -WheelsRaised`，Bash 使用 `./flash.sh --image build/arm/board/f103/display.elf --measured-volts "$v" --wheels-raised`。脚本只检查参数并调用 OpenOCD，不连接硬件测试。烧录后检查可见输出和心跳。黑屏时按供电、插槽和复位、MCU 心跳、ID 原始字、地址和线序、时序、初始化参数的顺序排查。
 
 先看五色条及跳动方块，再以黑白卡检查红外方向、以已知距离平板检查超声，最后抬轮核对电机前进、制动和比例。断电后才更换跳线。记录电池电压、轮胎、赛道宽度、时间基准或外部计时方法及样本量。绕障先用可移走的软障碍低速试跑；无回波超过 300 ms 会停车，开阔场地应先验证测距覆盖。验收需保留每次的偏离、停机、完成时间与复位后数据，构建成功不能替代台架和赛道结果。

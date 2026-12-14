@@ -1,9 +1,12 @@
 name: Host quality and portability
 on:
   push:
+    branches:
+      - '**'
   pull_request:
   schedule:
     - cron: '23 4 * * 1'
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -18,11 +21,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build and test
+      - name: Build and test with Bash entry point
+        if: runner.os != 'Windows'
         run: |
-          cmake -S . -B build/host -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/host --config Release --parallel
-          ctest --test-dir build/host -C Release --output-on-failure
+          ./build.sh --host-tests --out build/host
+      - name: Build and test with PowerShell entry point
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./build.ps1 -HostTests -Out build/host
+      - name: Exercise Bash entry points
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s test -p test_scripts.py -v
       - name: Exercise all sensor transitions
         if: runner.os != 'Windows'
         run: PYTHONPATH=lab python3 -B -m trail_lab check --random 25

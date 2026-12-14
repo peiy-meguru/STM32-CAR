@@ -1,13 +1,19 @@
-# 公开源码发布检查
+# 公开源码发布
 
-仓库 `.gitignore` 默认忽略全部文件，仅逐项开放构建定义、固件源码、实验工具、测试、文档和 CI。发布使用 Git 标签中的受跟踪源码；本地 SDK、构建树、记录样本、实验导出、私有备注和目录外文件不会被打包。
+发布包只包含 Git 标签中受跟踪且通过隐私检查的源码。仓库 `.gitignore` 默认忽略文件；本地 SDK、构建树、记录样本、实验导出、私有备注和仓库外文件不会进入发布包。当前发布版本为 `v0.12.2`，CMake 与 Python 包版本必须一致。
 
-先在干净的检出中完成主机测试和质量检查，再按阶段创建 Conventional Commit 与标签。发布包只从指向当前提交的标签生成：
+推送 `vMAJOR.MINOR.PATCH` 标签后，`.github/workflows/release.yml` 会先在 Ubuntu、Windows 和 macOS 上构建并运行主机测试，再执行静态分析、Python 检查和消费者安装测试。所有检查成功后，工作流使用 `tools/release.py` 生成源码 ZIP，计算并验证 SHA-256，并创建公开 GitHub Release，附上 ZIP 和 `.sha256` 文件。已有的草稿会在补齐附件后发布；已发布的版本会校验附件并让重跑保持幂等。
+
+工具拒绝未提交改动、与当前提交不一致的标签、与项目版本不一致的标签、异常路径及固件二进制/密钥类文件。归档目标必须是尚不存在且位于仓库目录之外的 `.zip` 文件。手动检查当前版本可运行：
 
 ```sh
-python tools/release.py --tag v0.12.1 --output ../dist/trail-v0.12.1.zip
+python tools/release.py --tag v0.12.2 --output ../dist/trail-v0.12.2.zip
 ```
 
-工具会拒绝未提交改动、标签不指向当前 HEAD、异常路径及固件二进制/密钥类文件；成功时输出版本、提交号、文件数、压缩包字节数和 SHA-256。目标文件必须不存在且位于仓库目录之外。保存哈希以便下载后核对。
+发布前确保 GitHub 仓库允许 Actions 使用 `GITHUB_TOKEN` 写入仓库内容（Release job 声明 `contents: write`）。将版本提交和标签推送到 GitHub 后即可触发发布，例如：
 
-`.github/workflows/release.yml` 在标签构建时复跑主机测试并验证源码归档，不创建 GitHub Release，也不上传文件。公开发布页面、二进制附件和远程推送仍由维护者审核后在仓库平台手动完成；本工作仅创建本地提交和标签。
+```sh
+git push origin main v0.12.2
+```
+
+此流程发布经过隐私筛选的源码包，不构建或附加 MCU 固件二进制。

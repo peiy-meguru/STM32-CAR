@@ -1,21 +1,66 @@
-name: Verify tagged source archive
+name: Build and publish release
+
 on:
   push:
     tags:
       - 'v*'
+
 permissions:
   contents: read
+
 jobs:
-  verify:
+  validate:
+    name: Run cross-platform release gates
+    uses: ./.github/workflows/host.yml
+
+  publish:
+    name: Publish source package
+    needs: validate
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Build and test tagged source
+      - name: Build privacy-checked source package
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          cmake -S . -B build/host -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/host --parallel
-          ctest --test-dir build/host --output-on-failure
-      - name: Verify privacy-checked source package
-        run: python3 tools/release.py --tag "$GITHUB_REF_NAME" --output "$RUNNER_TEMP/trail-$GITHUB_REF_NAME.zip"
+          set -euo pipefail
+          archive="$RUNNER_TEMP/trail-$RELEASE_TAG.zip"
+          python3 tools/release.py --tag "$RELEASE_TAG" --output "$archive"
+          (cd "$RUNNER_TEMP" && sha256sum "trail-$RELEASE_TAG.zip" > "trail-$RELEASE_TAG.zip.sha256")
+          (cd "$RUNNER_TEMP" && sha256sum --check "trail-$RELEASE_TAG.zip.sha256")
+      - name: Create or finish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/trail-$RELEASE_TAG.zip"
+          checksum="$archive.sha256"
+          published_assets="$RUNNER_TEMP/published-assets"
+
+          if draft_state="$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' 2>/dev/null)"; then
+            if [[ "$draft_state" == "true" ]]; then
+              gh release upload "$RELEASE_TAG" "$archive" "$checksum" --clobber
+              gh release edit "$RELEASE_TAG" --draft=false
+            else
+              mkdir -p "$published_assets"
+              gh release download "$RELEASE_TAG" \
+                --pattern "trail-$RELEASE_TAG.zip" \
+                --pattern "trail-$RELEASE_TAG.zip.sha256" \
+                --dir "$published_assets"
+              cmp "$archive" "$published_assets/trail-$RELEASE_TAG.zip"
+              cmp "$checksum" "$published_assets/trail-$RELEASE_TAG.zip.sha256"
+            fi
+          else
+            gh release create "$RELEASE_TAG" "$archive" "$checksum" \
+              --verify-tag \
+              --generate-notes \
+              --title "Trail $RELEASE_TAG" \
+              --draft
+            gh release edit "$RELEASE_TAG" --draft=false
+          fi

@@ -14,11 +14,11 @@
 
 源码、示例和测试只使用仓库中可审阅的文件或运行时生成的合成数据。不引用上级工作区的目录、配置、测量记录或文件清单。板级 SDK 和非默认仿真库由使用者显式指定，不随包分发。
 
-发布时用 `git archive --format=zip -o trail.zip HEAD` 导出已审阅的提交，解压到空目录后再构建安装包。`.gitignore` 只影响 Git；直接打包开发目录仍可能带入本地 Python 模块和实验数据。
+发布时用 `python tools/release.py --tag v主.次.修订 --output ../trail.zip` 导出已审阅的提交，解压到空目录后再构建安装包。`.gitignore` 只影响 Git；直接打包开发目录仍可能带入本地 Python 模块和实验数据。
 
 ## 提交之前
 
 1. 按 README 构建并运行 CTest。`signals` 检查电气映射与采样，`navigation` 检查迁移，`journal` 注入存储错误，`display` 验证显示边界，`recording` 运行虚拟记录器，`lab` 验证跨语言数据与工具。`watchdog` 检查时戳回绕、过期与丢帧。修改任务状态或调度时，按[扩展构建](docs/hardware.md#扩展构建)运行 `supervisor` 和 `scheduled`。修改公开接口还需运行独立示例。
-2. 修改目标代码后运行 `./build.ps1 -Sdk <SDK目录>`。提交说明写明哪些镜像构建成功、有无上板，若实测则附验证方法。涉及接线先断电，在硬件文档中注明差异。
+2. 修改目标代码后，Windows 运行 `./build.ps1 -Sdk <SDK目录>`，Linux 或 macOS 运行 `./build.sh --sdk <SDK目录>`。提交说明写明哪些镜像构建成功、有无上板，若实测则附验证方法。涉及接线先断电，在硬件文档中注明差异。
 3. 用 `git diff --cached --check` 和 `git status --short` 检查提交范围。只纳入通用源码、文档和合成样本。实际日志、设备标识、绝对路径、私有配置、厂商 SDK 与测量照片留在本地。请勿把含个人信息的路径清单贴到公开问题中。
 4. 每次提交聚焦一种行为，使用 `feat(core): …`、`fix(lab): …` 或 `docs: …` 等标题。合并请求附动机、行为变化、验证命令和未覆盖条件。可复现的阶段版本用 `v主.次.修订` 标签标识。

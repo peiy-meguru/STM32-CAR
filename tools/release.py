@@ -6,6 +6,7 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
+import tomllib
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +46,21 @@ def tracked_paths(tag):
     return paths
 
 
+def project_version():
+    metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    version = metadata["project"]["version"]
+    cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+    match = re.search(
+        r"(?im)^\s*project\s*\(\s*Trail\s+VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)",
+        cmake,
+    )
+    if not match or match.group(1) != version:
+        raise ValueError("CMakeLists.txt and pyproject.toml project versions must match")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("project version must use MAJOR.MINOR.PATCH")
+    return version
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tag", required=True, help="release tag pointing at current HEAD")
@@ -53,6 +69,9 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.tag):
         parser.error("tag must use vMAJOR.MINOR.PATCH")
+    expected_tag = f"v{project_version()}"
+    if args.tag != expected_tag:
+        parser.error(f"tag must match the project version ({expected_tag})")
     git("check-ref-format", f"refs/tags/{args.tag}")
     if git("status", "--porcelain", "--untracked-files=all"):
         parser.error("Git worktree must be clean before packaging")

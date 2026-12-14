@@ -18,7 +18,7 @@ cmake --build build/example
 ctest --test-dir build/example --output-on-failure -V
 ```
 
-Windows 上也可用 `./build.ps1 -HostTests` 代替前三行。[示例](examples/follow.cpp)模拟居中、偏左、按键停车。第 70 ms 左轮应慢于右轮，第 100 ms 进入制动，第 220 ms 两侧使能关闭。
+Windows PowerShell 可用 `./build.ps1 -HostTests`，Linux 或 macOS 可用 `./build.sh --host-tests` 代替前三行。[示例](examples/follow.cpp)模拟居中、偏左、按键停车。第 70 ms 左轮应慢于右轮，第 100 ms 进入制动，第 220 ms 两侧使能关闭。
 
 ## 在自己的项目中使用
 
@@ -44,7 +44,7 @@ struct Robot {
 
 ## 选择固件
 
-准备外部 SDK 后运行 `./build.ps1 -Sdk <SDK目录> -Target display`，省略 `-Target` 构建全部镜像。首次运行先读[硬件说明](docs/hardware.md)。运动镜像用 PA0 启停，测距和红外在启动前需有有效值。
+准备外部 SDK 后，Windows 运行 `./build.ps1 -Sdk <SDK目录> -Target display`，Linux 或 macOS 运行 `./build.sh --sdk <SDK目录> --target display`，省略目标参数构建全部镜像。首次运行先读[硬件说明](docs/hardware.md)。运动镜像用 PA0 启停，测距和红外在启动前需有有效值。
 
 |目标|用途|
 |---|---|

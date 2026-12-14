@@ -19,6 +19,8 @@
 !/CMakeLists.txt
 !/build.ps1
 !/flash.ps1
+!/build.sh
+!/flash.sh
 !/pyproject.toml
 !/cmake/
 !/cmake/arm.cmake
